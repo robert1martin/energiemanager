@@ -277,8 +277,8 @@
         "name": "Plan Betriebsart",
         "state": {
           "cover_all": "Akku versorgt alles",
-          "cover_main_wp": "Akku versorgt {main} + WP",
-          "cover_main": "Akku versorgt nur {main}",
+          "cover_main_wp": "Akku versorgt Haupteinheit + WP",
+          "cover_main": "Akku versorgt nur Haupteinheit",
           "idle": "Akku halten",
           "standby": "Nur Ladegerät",
           "export": "Einspeisen (Entladen)",

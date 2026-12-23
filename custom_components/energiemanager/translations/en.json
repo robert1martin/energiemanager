@@ -277,8 +277,8 @@
         "name": "Plan mode",
         "state": {
           "cover_all": "Battery supplies all",
-          "cover_main_wp": "Battery supplies {main} + HP",
-          "cover_main": "Battery supplies {main} only",
+          "cover_main_wp": "Battery supplies main unit + HP",
+          "cover_main": "Battery supplies main unit only",
           "idle": "Hold battery",
           "standby": "Charger only",
           "export": "Export (discharge)",
