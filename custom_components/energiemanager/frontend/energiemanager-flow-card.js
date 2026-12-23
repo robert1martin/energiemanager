@@ -8,7 +8,7 @@
 (() => {
 "use strict";
 
-const CARD_VERSION = "0.5.1";
+const CARD_VERSION = "0.5.2";
 const P = "sensor.energiemanager_";
 
 const DEFAULT_ENTITIES = {
@@ -247,9 +247,12 @@ class EnergiemanagerFlowCard extends HTMLElement {
           margin: 0 auto;
         }
         svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-        path.base {
+        /* Opaque strokes inside a group that is transparent as a whole:
+           overlaps at junctions cannot add up to a darker color. */
+        g.base { opacity: var(--em-inactive-opacity, 0.25); }
+        g.base path {
           fill: none; stroke-width: 1.4;
-          stroke: var(--em-inactive, var(--divider-color, rgba(127, 127, 127, 0.25)));
+          stroke: var(--em-inactive, var(--primary-text-color, #7f7f7f));
         }
         path.line { fill: none; stroke-width: 1.4; transition: opacity .4s; }
         path.line.off { opacity: 0; }
@@ -306,13 +309,15 @@ class EnergiemanagerFlowCard extends HTMLElement {
     const wrap = this.shadowRoot.querySelector(".wrap");
     // Neutral base network: every route drawn exactly once, opaque, so
     // overlapping inactive flows cannot add up to a stronger color.
+    const baseGroup = document.createElementNS(SVG_NS, "g");
+    baseGroup.setAttribute("class", "base");
     for (const d of BASE_ROUTES) {
       const base = document.createElementNS(SVG_NS, "path");
       base.setAttribute("d", d);
-      base.setAttribute("class", "base");
       base.setAttribute("vector-effect", "non-scaling-stroke");
-      svg.appendChild(base);
+      baseGroup.appendChild(base);
     }
+    svg.appendChild(baseGroup);
 
     this._flows = {};
     for (const f of FLOWS) {
@@ -535,8 +540,11 @@ class EnergiemanagerFlowCard extends HTMLElement {
     this._setNode("wp", this._fmtPower(wp));
     this._setNode("wir", this._fmtPower(v("wir")));
 
-    this._setNode("pv_ac", this._fmtPower(vals.pv_ac));
-    this._setNode("pv_dc", this._fmtPower(vals.pv_dc));
+    // PV rings turn grey below min_flow (night / no production)
+    const idle = "var(--em-idle, var(--disabled-text-color, #bdbdbd))";
+    const pvRing = (p) => (p !== null && p >= this._config.min_flow ? c.pv : idle);
+    this._setNode("pv_ac", this._fmtPower(vals.pv_ac), { ring: pvRing(vals.pv_ac) });
+    this._setNode("pv_dc", this._fmtPower(vals.pv_dc), { ring: pvRing(vals.pv_dc) });
     const pvTotal = v("pv");
     const infoHtml = pvTotal === null ? "" : `PV gesamt<br><b>${this._fmtPower(pvTotal)}</b>`;
     if (infoHtml !== this._pvInfoHtml) {
