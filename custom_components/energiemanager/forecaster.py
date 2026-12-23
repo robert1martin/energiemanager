@@ -8,8 +8,13 @@ from datetime import datetime, timedelta
 import logging
 from typing import Any
 
-from homeassistant.const import ATTR_UNIT_OF_MEASUREMENT, STATE_UNAVAILABLE, STATE_UNKNOWN
-from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.const import (
+    ATTR_UNIT_OF_MEASUREMENT,
+    EVENT_HOMEASSISTANT_STARTED,
+    STATE_UNAVAILABLE,
+    STATE_UNKNOWN,
+)
+from homeassistant.core import CALLBACK_TYPE, CoreState, HomeAssistant, callback
 from homeassistant.helpers.event import async_track_state_change_event, async_track_time_change
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
@@ -67,6 +72,7 @@ class ForecastData:
     load: dict[str, list[float]] = field(default_factory=dict)
     pv_factor: dict[str, float] = field(default_factory=dict)
     load_info: dict[str, dict] = field(default_factory=dict)
+    stats_info: dict[str, int] = field(default_factory=dict)
     price_horizon: datetime | None = None
     updated: datetime | None = None
 
@@ -82,11 +88,15 @@ class Forecaster:
         self.data = ForecastData()
         self.profiles = {name: LoadProfile() for name in LOADS}
         self.pv_corr = {"ac": PvCorrection(), "dc": PvCorrection()}
+        self.stats_info: dict[str, int] = {}
         self._store: Store = Store(hass, STORE_VERSION, f"{DOMAIN}_forecast")
         self._listeners: list[Callable[[], None]] = []
         self._unsubs: list[CALLBACK_TYPE] = []
         self._weather_fc: list[dict] = []
         self._last_pv_slot: dict[str, tuple[datetime, float]] = {}
+        self._started_unsub: CALLBACK_TYPE | None = None
+        # periods excluded from learning the heat pump profile [(start, end|None)]
+        self.wp_exclusions: list[tuple[datetime, datetime | None]] = []
 
     # -- lifecycle -----------------------------------------------------------
 
@@ -95,14 +105,30 @@ class Forecaster:
         stored = await self._store.async_load() or {}
         for k in self.pv_corr:
             self.pv_corr[k] = PvCorrection.from_dict(stored.get("pv_corr", {}).get(k))
+        self.wp_exclusions = [
+            (datetime.fromisoformat(a), datetime.fromisoformat(b) if b else None)
+            for a, b in stored.get("wp_exclusions", [])
+        ]
         watch = [self.config[k] for k in (CONF_SPOT_PRICE, CONF_PV_AC_FORECAST, CONF_PV_DC_FORECAST) if self.config.get(k)]
+        watch += [e.replace("_today", "_tomorrow") for e in watch if "_today" in e]
         if watch:
             self._unsubs.append(async_track_state_change_event(self.hass, watch, self._on_input_change))
         # every 15 minutes: rebuild series, account PV correction
         self._unsubs.append(async_track_time_change(self.hass, self._on_quarter, minute=[0, 15, 30, 45], second=5))
         # nightly: refit load profiles
         self._unsubs.append(async_track_time_change(self.hass, self._on_nightly, hour=3, minute=7, second=0))
-        self.hass.async_create_task(self._async_initial())
+        # other integrations (open-meteo, weather, recorder) may still be
+        # loading: run the initial fit once HA has fully started
+        if self.hass.state is CoreState.running:
+            self.hass.async_create_task(self._async_initial())
+        else:
+            self._started_unsub = self.hass.bus.async_listen_once(
+                EVENT_HOMEASSISTANT_STARTED, self._on_started
+            )
+
+    async def _on_started(self, _event: Any) -> None:
+        self._started_unsub = None  # consumed by the bus
+        await self._async_initial()
 
     async def _async_initial(self) -> None:
         await self.async_refit()
@@ -112,6 +138,9 @@ class Forecaster:
     @callback
     def async_stop(self) -> None:
         """Stop."""
+        if self._started_unsub is not None:
+            self._started_unsub()
+            self._started_unsub = None
         for unsub in self._unsubs:
             unsub()
         self._unsubs.clear()
@@ -221,7 +250,13 @@ class Forecaster:
     @callback
     def _save(self) -> None:
         self._store.async_delay_save(
-            lambda: {"pv_corr": {k: v.as_dict() for k, v in self.pv_corr.items()}}, 60
+            lambda: {
+                "pv_corr": {k: v.as_dict() for k, v in self.pv_corr.items()},
+                "wp_exclusions": [
+                    (a.isoformat(), b.isoformat() if b else None) for a, b in self.wp_exclusions
+                ],
+            },
+            5,
         )
 
     # -- load models ---------------------------------------------------------
@@ -266,8 +301,14 @@ class Forecaster:
             return
         stats = {sid: hourly_changes(rows, "change") for sid, rows in energy.items()}
         stats.update({sid: hourly_changes(rows, "mean") for sid, rows in means.items()})
+        # diagnostics: hours of statistics per input (0 = no long term statistics)
+        self.stats_info = {role: len(stats.get(sid, {})) for role, sid in keys.items() if sid}
         samples = build_load_samples(stats, keys, dt_util.get_default_time_zone())
         local_now = dt_util.as_local(now)
+        samples["wp"] = [
+            s for s in samples["wp"]
+            if not any(a <= s.start < (b or local_now + timedelta(days=1)) for a, b in self.wp_exclusions)
+        ]
         for name in LOADS:
             self.profiles[name].fit(samples[name], local_now, use_temp=(name == "wp"))
         _LOGGER.debug("Load profiles fitted: %s", {n: p.info() for n, p in self.profiles.items()})
@@ -305,10 +346,32 @@ class Forecaster:
         for name, prof in self.profiles.items():
             d.load[name] = [round(prof.predict_kw(s, t) * 1000, 1) for s, t in zip(slots, d.temp, strict=True)]
             d.load_info[name] = prof.info()
+        d.stats_info = dict(self.stats_info)
 
         self.data = d
         for cb in list(self._listeners):
             cb()
+
+    # -- learning pause ----------------------------------------------------
+
+    @property
+    def wp_learning_paused(self) -> bool:
+        """True while an open exclusion period exists."""
+        return bool(self.wp_exclusions) and self.wp_exclusions[-1][1] is None
+
+    async def async_set_wp_learning_paused(self, paused: bool, since: datetime | None = None) -> None:
+        """Start/stop excluding heat pump hours from learning."""
+        now = dt_util.now()
+        if paused and not self.wp_learning_paused:
+            self.wp_exclusions.append((since or now, None))
+        elif not paused and self.wp_learning_paused:
+            self.wp_exclusions[-1] = (self.wp_exclusions[-1][0], now)
+        # keep only exclusions within the history window
+        horizon = now - timedelta(days=HISTORY_DAYS)
+        self.wp_exclusions = [(a, b) for a, b in self.wp_exclusions if b is None or b > horizon]
+        self._save()
+        await self.async_refit()
+        self.async_rebuild()
 
     # -- helpers for entities ----------------------------------------------
 

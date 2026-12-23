@@ -54,8 +54,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: EnergiemanagerConfigEntr
 
 
 async def async_migrate_entry(hass: HomeAssistant, entry: EnergiemanagerConfigEntry) -> bool:
-    """Add defaults for inputs introduced in later versions."""
-    if entry.version == 1 and entry.minor_version < 2:
+    """Add defaults for inputs introduced in later versions.
+
+    The defaults are added without checking that the entities exist: during
+    HA startup other integrations (open-meteo, Viessmann, ...) may not be
+    loaded yet. Missing entities simply yield empty forecasts and can be
+    changed in the options.
+    """
+    if entry.version == 1 and entry.minor_version < 3:
         from .const import (  # noqa: PLC0415
             CONF_OUTDOOR_TEMP,
             CONF_PV_AC_FORECAST,
@@ -70,7 +76,7 @@ async def async_migrate_entry(hass: HomeAssistant, entry: EnergiemanagerConfigEn
         def add(values: dict) -> dict:
             out = dict(values)
             for k in new_keys:
-                if not out.get(k) and hass.states.get(DEFAULTS[k]) is not None:
+                if not out.get(k):
                     out[k] = DEFAULTS[k]
             return out
 
@@ -78,7 +84,7 @@ async def async_migrate_entry(hass: HomeAssistant, entry: EnergiemanagerConfigEn
             entry,
             data=add(entry.data),
             options=add(entry.options) if entry.options else entry.options,
-            minor_version=2,
+            minor_version=3,
         )
     return True
 

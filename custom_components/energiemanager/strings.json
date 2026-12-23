@@ -303,11 +303,17 @@
       },
       "dyn_fees_per_kwh": {
         "name": "Dynamic tariff: fees net"
+      },
+      "wp_pause_backdate_days": {
+        "name": "Heat pump pause backdate (days)"
       }
     },
     "switch": {
       "dynamic_buy": {
         "name": "Dynamic grid tariff"
+      },
+      "wp_learning_paused": {
+        "name": "Pause heat pump learning"
       }
     }
   }

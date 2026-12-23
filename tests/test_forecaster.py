@@ -62,7 +62,7 @@ async def test_forecast_sensors(hass: HomeAssistant) -> None:
         self.profiles["wp"].fit(s, local, use_temp=True)
         self.profiles["markus"].fit([HourlySample(x.start, 0.4) for x in s], local)
 
-    entry = MockConfigEntry(domain=DOMAIN, data=dict(DEFAULTS), version=1, minor_version=2)
+    entry = MockConfigEntry(domain=DOMAIN, data=dict(DEFAULTS), version=1, minor_version=3)
     entry.add_to_hass(hass)
     with patch("custom_components.energiemanager.forecaster.Forecaster.async_refit", fake_refit):
         assert await hass.config_entries.async_setup(entry.entry_id)
@@ -106,15 +106,17 @@ async def test_migration_adds_new_inputs(hass: HomeAssistant) -> None:
     """Entries from v0.5 get the new forecast inputs if entities exist."""
     _setup_inputs(hass)
     old = {k: v for k, v in DEFAULTS.items() if k not in ("spot_price", "pv_ac_forecast", "pv_dc_forecast", "weather", "outdoor_temp")}
-    entry = MockConfigEntry(domain=DOMAIN, data=old, version=1, minor_version=1)
+    old["spot_price"] = ""  # cleared in options flow earlier
+    entry = MockConfigEntry(domain=DOMAIN, data=old, version=1, minor_version=2)
     entry.add_to_hass(hass)
     with patch("custom_components.energiemanager.forecaster.Forecaster.async_refit"):
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
-    assert entry.minor_version == 2
+    assert entry.minor_version == 3
     assert entry.data["pv_ac_forecast"] == "sensor.energy_production_today_3"
     assert entry.data["spot_price"] == "sensor.epex_spot_data_market_price"
-    assert "pv_dc_forecast" not in entry.data  # entity does not exist in test
+    # added even if the entity does not exist yet (other integration still loading)
+    assert entry.data["pv_dc_forecast"] == "sensor.energy_production_today_4"
     assert await hass.config_entries.async_unload(entry.entry_id)
 
 
@@ -145,7 +147,7 @@ async def test_refit_from_statistics(hass: HomeAssistant, recorder_mock) -> None
     await get_instance(hass).async_block_till_done()
 
     cfg = {k: v for k, v in DEFAULTS.items() if k not in ("weather",)}
-    entry = MockConfigEntry(domain=DOMAIN, data=cfg, version=1, minor_version=2)
+    entry = MockConfigEntry(domain=DOMAIN, data=cfg, version=1, minor_version=3)
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
@@ -155,4 +157,46 @@ async def test_refit_from_statistics(hass: HomeAssistant, recorder_mock) -> None
     assert markus.attributes["samples"] > 200
     assert float(markus.state) == pytest.approx(1000, rel=0.01)
     assert float(hass.states.get("sensor.energiemanager_fc_load_wp").state) == pytest.approx(1500, rel=0.01)
+    wp_samples = hass.states.get("sensor.energiemanager_fc_load_wp").attributes["samples"]
+
+    # learning pause, backdated 3 days -> fewer WP samples, Markus unchanged
+    await hass.services.async_call("switch", "turn_on",
+                                   {"entity_id": "switch.energiemanager_wp_learning_paused"}, blocking=True)
+    await hass.async_block_till_done()
+    sw = hass.states.get("switch.energiemanager_wp_learning_paused")
+    assert sw.state == "on" and sw.attributes["excluded_periods"][0]["end"] is None
+    paused = hass.states.get("sensor.energiemanager_fc_load_wp").attributes["samples"]
+    assert wp_samples - paused >= 3 * 24 - 1
+    assert hass.states.get("sensor.energiemanager_fc_load_markus").attributes["samples"] > paused
+    await hass.services.async_call("switch", "turn_off",
+                                   {"entity_id": "switch.energiemanager_wp_learning_paused"}, blocking=True)
+    sw = hass.states.get("switch.energiemanager_wp_learning_paused")
+    assert sw.state == "off" and sw.attributes["excluded_periods"][0]["end"] is not None
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_initial_fit_waits_for_start(hass: HomeAssistant) -> None:
+    """Before homeassistant_started the initial fit is deferred."""
+    from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
+    from homeassistant.core import CoreState
+
+    _setup_inputs(hass)
+    hass.set_state(CoreState.starting)
+    calls = []
+
+    async def fake_refit(self):
+        calls.append(1)
+
+    entry = MockConfigEntry(domain=DOMAIN, data=dict(DEFAULTS), version=1, minor_version=3)
+    entry.add_to_hass(hass)
+    with patch("custom_components.energiemanager.forecaster.Forecaster.async_refit", fake_refit):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        assert calls == []
+        hass.set_state(CoreState.running)
+        hass.bus.async_fire(EVENT_HOMEASSISTANT_STARTED)
+        await hass.async_block_till_done()
+        assert calls == [1]
+    # PV from the forecast sensor that appeared during startup
+    assert float(hass.states.get("sensor.energiemanager_fc_pv_ac").state) == 2000
     assert await hass.config_entries.async_unload(entry.entry_id)

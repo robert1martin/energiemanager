@@ -87,6 +87,7 @@ def _pv_attrs(name: str):
 def _load_attrs(name: str):
     return lambda f: {
         **f.data.load_info.get(name, {}),
+        **({"statistics_hours": f.data.stats_info} if name == "wp" else {}),
         "next_24h_kwh": round(f.energy_kwh(f.data.load.get(name, []), hours=24), 2),
     }
 

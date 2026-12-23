@@ -74,6 +74,7 @@ TARIFF_PARAMS: dict[str, tuple[float, float, float, float, str, float]] = {
     "marketing_month": (5.0, 0.0, 50.0, 0.01, "EUR", 1),
     "marketing_per_kwh": (0.0, 0.0, 0.1, 0.0001, "EUR/kWh", 1),
     "dyn_fees_per_kwh": (0.17, 0.0, 0.5, 0.0001, "EUR/kWh", 1),
+    "wp_pause_backdate_days": (3, 0, 30, 1, "d", 1),
 }
 
 # Timing

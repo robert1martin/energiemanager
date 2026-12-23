@@ -273,6 +273,7 @@ class Tariff:
     dynamic_buy: bool = False  # dynamic grid tariff instead of fixed price
     dyn_fees_per_kwh: float = 0.17  # EUR/kWh net: grid fees, levies, electricity tax
     vat: float = 0.19
+    wp_pause_backdate_days: float = 3  # learning pause: also exclude the last N days
 
     @property
     def tenant_wp_share(self) -> float:

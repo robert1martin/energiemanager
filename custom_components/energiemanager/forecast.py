@@ -182,13 +182,29 @@ class LoadProfile:
     beta: float = 0.0
     mean: float = 0.0
     samples: int = 0
+    temp_samples: int = 0
+    beta_raw: float | None = None
     use_temp: bool = False
 
-    def fit(self, samples: list[HourlySample], now: datetime, use_temp: bool = False) -> None:
-        """Fit the profile."""
+    def fit(
+        self,
+        samples: list[HourlySample],
+        now: datetime,
+        use_temp: bool = False,
+        exclude_since: datetime | None = None,
+    ) -> None:
+        """Fit the profile.
+
+        ``exclude_since``: ignore samples from this time on (e.g. heat pump
+        temporarily in an economy mode that is not representative).
+        """
+        if exclude_since is not None:
+            samples = [s for s in samples if s.start < exclude_since]
         self.samples = len(samples)
+        self.temp_samples = sum(1 for s in samples if s.temp is not None)
         self.use_temp = False
         self.beta = 0.0
+        self.beta_raw = None
         if not samples:
             self.alpha = {}
             self.mean = 0.0
@@ -214,7 +230,8 @@ class LoadProfile:
                 num += sum(w * (k - mk) * (h - mh) for w, k, h in pts)
                 den += sum(w * (h - mh) ** 2 for w, _, h in pts)
             if den > 1e-6:
-                self.beta = max(num / den, 0.0)
+                self.beta_raw = num / den
+                self.beta = max(self.beta_raw, 0.0)
                 self.use_temp = True
 
         self.alpha = {}
@@ -242,6 +259,8 @@ class LoadProfile:
             "samples": self.samples,
             "mean_kw": round(self.mean, 3),
             "beta_kw_per_k": round(self.beta, 4) if self.use_temp else None,
+            "temp_samples": self.temp_samples,
+            "beta_raw": round(self.beta_raw, 4) if self.beta_raw is not None else None,
         }
 
 

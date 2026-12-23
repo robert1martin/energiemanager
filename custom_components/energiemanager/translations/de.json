@@ -303,11 +303,17 @@
       },
       "dyn_fees_per_kwh": {
         "name": "Dynamischer Tarif: Netzentgelte/Abgaben netto"
+      },
+      "wp_pause_backdate_days": {
+        "name": "WP-Lernpause rückwirkend (Tage)"
       }
     },
     "switch": {
       "dynamic_buy": {
         "name": "Dynamischer Bezugstarif"
+      },
+      "wp_learning_paused": {
+        "name": "WP-Lernen pausieren"
       }
     }
   }
