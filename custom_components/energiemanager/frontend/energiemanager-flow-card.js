@@ -8,7 +8,7 @@
 (() => {
 "use strict";
 
-const CARD_VERSION = "0.5.0";
+const CARD_VERSION = "0.5.1";
 const P = "sensor.energiemanager_";
 
 const DEFAULT_ENTITIES = {
@@ -137,6 +137,19 @@ const FLOWS = [
   { id: "dc_bat", d: `M ${X.pv_dc - R} ${YB} L ${X.battery + R} ${YB}`, color: "own" },
 ];
 
+// Base network = union of all flow routes, split into non-overlapping parts
+const BASE_ROUTES = [
+  `M ${GX} ${YM} L ${PVX} ${YM}`, // whole bus
+  ...[X.markus, X.wp, X.wir].flatMap((x) => [
+    `M ${x - BR} ${YM} Q ${x} ${YM} ${x} ${TOPY}`,
+    `M ${x + BR} ${YM} Q ${x} ${YM} ${x} ${TOPY}`,
+  ]),
+  `M ${X.j - BR} ${YM} Q ${X.j} ${YM} ${X.j} ${BATY}`,
+  `M ${X.j + BR} ${YM} Q ${X.j} ${YM} ${X.j} ${BATY}`,
+  `M ${X.j} ${BATY} L ${X.j} ${TOPY}`,
+  `M ${X.pv_dc - R} ${YB} L ${X.battery + R} ${YB}`,
+];
+
 const DOT_SPACING = 150; // reference length for the animation speed (viewBox units)
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -234,8 +247,12 @@ class EnergiemanagerFlowCard extends HTMLElement {
           margin: 0 auto;
         }
         svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+        path.base {
+          fill: none; stroke-width: 1.4;
+          stroke: var(--em-inactive, var(--divider-color, rgba(127, 127, 127, 0.25)));
+        }
         path.line { fill: none; stroke-width: 1.4; transition: opacity .4s; }
-        path.line.off { opacity: 0.12; }
+        path.line.off { opacity: 0; }
         circle.dot { stroke-width: 0; }
         .node {
           position: absolute;
@@ -287,6 +304,16 @@ class EnergiemanagerFlowCard extends HTMLElement {
 
     const svg = this.shadowRoot.querySelector("svg");
     const wrap = this.shadowRoot.querySelector(".wrap");
+    // Neutral base network: every route drawn exactly once, opaque, so
+    // overlapping inactive flows cannot add up to a stronger color.
+    for (const d of BASE_ROUTES) {
+      const base = document.createElementNS(SVG_NS, "path");
+      base.setAttribute("d", d);
+      base.setAttribute("class", "base");
+      base.setAttribute("vector-effect", "non-scaling-stroke");
+      svg.appendChild(base);
+    }
+
     this._flows = {};
     for (const f of FLOWS) {
       const path = document.createElementNS(SVG_NS, "path");
