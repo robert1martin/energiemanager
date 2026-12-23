@@ -140,6 +140,7 @@ class EnergyCoordinator:
             "secondary": config.get(CONF_NAME_SECONDARY) or DEFAULT_NAME_SECONDARY,
         }
         self.forecaster: Any = None  # set in __init__.async_setup_entry
+        self.planner: Any = None
         self.costs: dict[str, float] = {}
         self._cost_ts: float | None = None
         self._cost_energy_ref: dict[str, float] = {}
@@ -325,7 +326,7 @@ class EnergyCoordinator:
         if self._unsubs:  # running: account up to now with old values, then publish
             self._recalculate()
             if self.forecaster is not None:
-                self.forecaster.async_rebuild()
+                self.forecaster.async_rebuild()  # triggers replanning
 
     def _update_costs(self, now: float, spot: float | None) -> None:
         """Accrue costs from energy counter deltas and elapsed time."""

@@ -142,5 +142,12 @@ Layout wie im Zielbild, Netzanteil blau, Eigenanteil orange. Die Karte liest die
    - Last je Verbraucher aus Recorder-Langzeitstatistik (56 Tage, Halbwertszeit 14 Tage), getrennt nach Werktag/Wochenende und Stunde;
      WP zusätzlich: `+ β · max(0, 15 °C − T)`, T aus Wetterprognose (Fallback: WP-Außenfühler)
    - Wir-Last aus Hausverbrauch (Mittelwert) − Markus − WP; unplausible Stunden (Zählerwechsel) werden verworfen
-5. **Optimierer** im Simulationsmodus
+5. **Optimierer** im Simulationsmodus ✔ (v0.8.0)
+   - Dynamische Programmierung über den Akku-Energieinhalt (0,5 kWh Raster, Interpolation), 15-min-Slots bis Ende Preishorizont
+   - Betriebsarten je Slot: Akku versorgt alles / Haupteinheit+WP / nur Haupteinheit, halten, Nur Ladegerät, Einspeisen, Netzladen
+   - Kosten = Bezug·Preis − Einspeisung·Preis − Zahlungen Nebeneinheit + Verschleiß (1,19 ct/kWh Entladung) + Umschalten;
+     Ruhestrom 160 W (an, aus Akku) bzw. 80 W (Nur Ladegerät, aus Netz)
+   - Endwert des Rest-SOC: Bezugspreis bis zum Bedarf der nächsten 24 h, darüber Verkaufspreis (je ×0,95)
+   - Negativpreise: DC-PV wird bei vollem Akku abgeregelt; AC-PV (FoxESS) nicht – Freiraum wird vorher eingeplant
+   - Parameter: SOC 0–100 %, Laden 11 kW, Entladen 12 kW (Dauer), η 95 %/95 %
 6. **Steuerung** Victron mit Watchdog

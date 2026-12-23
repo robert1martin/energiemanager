@@ -16,6 +16,7 @@ from homeassistant.helpers.typing import ConfigType
 from .const import DOMAIN
 from .coordinator import EnergyCoordinator
 from .forecaster import Forecaster
+from .planner import Planner
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
@@ -44,11 +45,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: EnergiemanagerConfigEntr
     coordinator = EnergyCoordinator(hass, config)
     coordinator.forecaster = Forecaster(hass, config, coordinator.tariff)
     coordinator.forecaster.unit_names = coordinator.unit_names
+    coordinator.planner = Planner(
+        hass, coordinator.forecaster, coordinator.tariff, lambda: coordinator.data.soc
+    )
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     # Start after entities restored their counters / parameters
     coordinator.async_start()
     entry.async_on_unload(coordinator.async_stop)
+    coordinator.planner.async_start()
+    entry.async_on_unload(coordinator.planner.async_stop)
     await coordinator.forecaster.async_start()
     entry.async_on_unload(coordinator.forecaster.async_stop)
     entry.async_on_unload(entry.add_update_listener(_async_reload))

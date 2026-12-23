@@ -272,6 +272,30 @@
       },
       "fc_pv_today_remaining": {
         "name": "Forecast PV today remaining"
+      },
+      "plan_mode": {
+        "name": "Plan mode",
+        "state": {
+          "cover_all": "Battery supplies all",
+          "cover_main_wp": "Battery supplies {main} + HP",
+          "cover_main": "Battery supplies {main} only",
+          "idle": "Hold battery",
+          "standby": "Charger only",
+          "export": "Export (discharge)",
+          "grid_charge": "Grid charging"
+        }
+      },
+      "plan_power": {
+        "name": "Plan multi power"
+      },
+      "plan_soc": {
+        "name": "Plan SOC end of slot"
+      },
+      "plan_benefit": {
+        "name": "Plan benefit vs. standard ESS"
+      },
+      "arbitrage_threshold": {
+        "name": "Arbitrage sell price threshold"
       }
     },
     "number": {
@@ -313,6 +337,42 @@
       },
       "wp_pause_backdate_days": {
         "name": "Heat pump pause backdate (days)"
+      },
+      "battery_capacity_kwh": {
+        "name": "Battery capacity"
+      },
+      "soc_min": {
+        "name": "Battery SOC min"
+      },
+      "soc_max": {
+        "name": "Battery SOC max"
+      },
+      "charge_max_kw": {
+        "name": "Max charge power (AC)"
+      },
+      "discharge_max_kw": {
+        "name": "Max discharge power (AC)"
+      },
+      "eta_charge": {
+        "name": "Efficiency charging"
+      },
+      "eta_discharge": {
+        "name": "Efficiency discharging"
+      },
+      "idle_on_w": {
+        "name": "Idle consumption multis on"
+      },
+      "idle_standby_w": {
+        "name": "Idle consumption charger only"
+      },
+      "wear_eur_per_kwh": {
+        "name": "Wear per kWh discharged"
+      },
+      "switch_cost_eur": {
+        "name": "Cost of on/charger switching"
+      },
+      "grid_limit_kw": {
+        "name": "Grid connection limit"
       }
     },
     "switch": {
@@ -321,6 +381,9 @@
       },
       "wp_learning_paused": {
         "name": "Pause heat pump learning"
+      },
+      "allow_grid_charge": {
+        "name": "Allow grid charging (arbitrage)"
       }
     }
   }

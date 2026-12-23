@@ -22,6 +22,7 @@ from .calc import COST_KEYS
 from .const import DOMAIN
 from .coordinator import EnergyCoordinator, EnergyData
 from .forecast_sensor import FORECAST_SENSORS, ForecastSensor
+from .plan_sensor import PLAN_SENSORS, PlanSensor
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -152,6 +153,8 @@ async def async_setup_entry(
     entities.append(StatusSensor(coordinator, entry, device))
     if coordinator.forecaster is not None:
         entities += [ForecastSensor(coordinator.forecaster, entry, device, d) for d in FORECAST_SENSORS]
+    if coordinator.planner is not None:
+        entities += [PlanSensor(coordinator.planner, entry, device, d) for d in PLAN_SENSORS]
     async_add_entities(entities)
 
 
@@ -177,6 +180,8 @@ class _Base(SensorEntity):
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
         self.async_on_remove(self.coordinator.async_add_listener(self._handle_update))
+        if self.entity_description.key == "status" and self.coordinator.planner is not None:
+            self.async_on_remove(self.coordinator.planner.async_add_listener(self._handle_update))
         self._handle_update()
 
     @callback
@@ -273,6 +278,7 @@ class StatusSensor(_Base):
             "missing_inputs": data.missing,
             "main_method": data.main_method,
             "unit_names": self.coordinator.unit_names,
+            "planner_error": self.coordinator.planner.error if self.coordinator.planner else None,
         }
 
 

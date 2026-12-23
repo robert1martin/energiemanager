@@ -255,3 +255,53 @@ async def test_unit_rename_migration(hass: HomeAssistant) -> None:
     # name placeholder resolved in entity name
     assert "Markus" in hass.states.get("sensor.energiemanager_power_load_secondary").name
     assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_planner_simulation(hass: HomeAssistant) -> None:
+    """The planner produces a schedule from forecasts and reacts to parameters."""
+    now, _ = _setup_inputs(hass)
+    # long price horizon: 8 h, expensive in the last 2 h
+    prices = []
+    for i in range(32):
+        p = 0.60 if i >= 24 else 0.10
+        prices.append({"start_time": (now + i * timedelta(minutes=15)).isoformat(),
+                       "end_time": (now + (i + 1) * timedelta(minutes=15)).isoformat(),
+                       "price_per_kwh": p})
+    hass.states.async_set("sensor.epex_spot_data_market_price", "0.10",
+                          {"unit_of_measurement": "€/kWh", "data": prices})
+    cfg = {**DEFAULTS, "battery_soc": "sensor.bat_soc"}
+    hass.states.async_set("sensor.bat_soc", "50", {"unit_of_measurement": "%"})
+
+    entry = MockConfigEntry(domain=DOMAIN, data=cfg, version=1, minor_version=4)
+    entry.add_to_hass(hass)
+    with patch("custom_components.energiemanager.forecaster.Forecaster.async_refit"):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+
+    mode = hass.states.get("sensor.energiemanager_plan_mode")
+    assert mode.state in ("cover_all", "cover_main_wp", "cover_main", "idle", "standby", "export", "grid_charge")
+    plan = mode.attributes["plan"]
+    assert len(plan) == 32 and mode.attributes["simulation"] is True
+    # expensive slots at the end: battery is discharged into the grid (sell 0.582)
+    assert any(s["mode"] == "export" for s in plan[24:])
+    assert hass.states.get("sensor.energiemanager_plan_benefit").state not in ("unknown", "unavailable")
+    thr = float(hass.states.get("sensor.energiemanager_arbitrage_threshold").state)
+    assert thr == pytest.approx((0.2566 + 0.95 * 0.0119) / 0.9025, rel=1e-3)
+
+    # parameter: no discharge power -> no export
+    await hass.services.async_call("number", "set_value",
+                                   {"entity_id": "number.energiemanager_discharge_max_kw", "value": 0}, blocking=True)
+    await hass.async_block_till_done()
+    plan = hass.states.get("sensor.energiemanager_plan_mode").attributes["plan"]
+    assert not any(s["mode"] == "export" and s["p"] > 1 for s in plan)
+
+    # no SOC -> plan unavailable with error
+    hass.states.async_set("sensor.bat_soc", "unavailable")
+    await hass.async_block_till_done()
+    entry.runtime_data._recalculate()  # bypass the 1 s throttle of the coordinator
+    entry.runtime_data.forecaster.async_rebuild()
+    await hass.async_block_till_done()
+    st = hass.states.get("sensor.energiemanager_plan_mode")
+    assert st.state == "unavailable"
+    assert hass.states.get("sensor.energiemanager_status").attributes["planner_error"] == "no_soc"
+    assert await hass.config_entries.async_unload(entry.entry_id)

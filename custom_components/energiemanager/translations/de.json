@@ -272,6 +272,30 @@
       },
       "fc_pv_today_remaining": {
         "name": "Prognose PV heute verbleibend"
+      },
+      "plan_mode": {
+        "name": "Plan Betriebsart",
+        "state": {
+          "cover_all": "Akku versorgt alles",
+          "cover_main_wp": "Akku versorgt {main} + WP",
+          "cover_main": "Akku versorgt nur {main}",
+          "idle": "Akku halten",
+          "standby": "Nur Ladegerät",
+          "export": "Einspeisen (Entladen)",
+          "grid_charge": "Netzladen"
+        }
+      },
+      "plan_power": {
+        "name": "Plan Multi-Leistung"
+      },
+      "plan_soc": {
+        "name": "Plan SOC Slot-Ende"
+      },
+      "plan_benefit": {
+        "name": "Plan Vorteil ggü. Standard-ESS"
+      },
+      "arbitrage_threshold": {
+        "name": "Arbitrage-Schwelle Verkaufspreis"
       }
     },
     "number": {
@@ -313,6 +337,42 @@
       },
       "wp_pause_backdate_days": {
         "name": "WP-Lernpause rückwirkend (Tage)"
+      },
+      "battery_capacity_kwh": {
+        "name": "Akku Kapazität"
+      },
+      "soc_min": {
+        "name": "Akku SOC min"
+      },
+      "soc_max": {
+        "name": "Akku SOC max"
+      },
+      "charge_max_kw": {
+        "name": "Max. Ladeleistung (AC)"
+      },
+      "discharge_max_kw": {
+        "name": "Max. Entladeleistung (AC)"
+      },
+      "eta_charge": {
+        "name": "Wirkungsgrad Laden"
+      },
+      "eta_discharge": {
+        "name": "Wirkungsgrad Entladen"
+      },
+      "idle_on_w": {
+        "name": "Eigenverbrauch Multis an"
+      },
+      "idle_standby_w": {
+        "name": "Eigenverbrauch Nur Ladegerät"
+      },
+      "wear_eur_per_kwh": {
+        "name": "Verschleiß pro kWh Entladung"
+      },
+      "switch_cost_eur": {
+        "name": "Kosten Umschalten An/Ladegerät"
+      },
+      "grid_limit_kw": {
+        "name": "Netzanschluss Limit"
       }
     },
     "switch": {
@@ -321,6 +381,9 @@
       },
       "wp_learning_paused": {
         "name": "WP-Lernen pausieren"
+      },
+      "allow_grid_charge": {
+        "name": "Netzladen erlauben (Arbitrage)"
       }
     }
   }

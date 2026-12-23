@@ -9,7 +9,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN, TARIFF_PARAMS
+from .const import BATTERY_PARAMS, DOMAIN, TARIFF_PARAMS
 from .coordinator import EnergyCoordinator
 
 
@@ -19,9 +19,10 @@ async def async_setup_entry(
     """Set up parameter entities."""
     coordinator: EnergyCoordinator = entry.runtime_data
     device = DeviceInfo(identifiers={(DOMAIN, entry.entry_id)})
-    async_add_entities(
-        TariffNumber(coordinator, entry, device, key) for key in TARIFF_PARAMS
-    )
+    entities: list[RestoreNumber] = [TariffNumber(coordinator, entry, device, key) for key in TARIFF_PARAMS]
+    if coordinator.planner is not None:
+        entities += [BatteryNumber(coordinator, entry, device, key) for key in BATTERY_PARAMS]
+    async_add_entities(entities)
 
 
 class TariffNumber(RestoreNumber):
@@ -36,7 +37,7 @@ class TariffNumber(RestoreNumber):
         self, coordinator: EnergyCoordinator, entry: ConfigEntry, device: DeviceInfo, key: str
     ) -> None:
         """Initialize."""
-        default, vmin, vmax, step, unit, factor = TARIFF_PARAMS[key]
+        default, vmin, vmax, step, unit, factor = self._params()[key]
         self.coordinator = coordinator
         self._key = key
         self._factor = factor
@@ -51,6 +52,13 @@ class TariffNumber(RestoreNumber):
         self._attr_native_unit_of_measurement = unit
         self._attr_native_value = round(default * factor, 6)
 
+    @staticmethod
+    def _params() -> dict:
+        return TARIFF_PARAMS
+
+    def _push(self, value: float) -> None:
+        self.coordinator.async_set_tariff(self._key, value)
+
     async def async_added_to_hass(self) -> None:
         """Restore last value and push it to the coordinator."""
         await super().async_added_to_hass()
@@ -58,10 +66,21 @@ class TariffNumber(RestoreNumber):
             last.native_value is not None
         ):
             self._attr_native_value = last.native_value
-        self.coordinator.async_set_tariff(self._key, self._attr_native_value / self._factor)
+        self._push(self._attr_native_value / self._factor)
 
     async def async_set_native_value(self, value: float) -> None:
         """Set a new parameter value."""
         self._attr_native_value = value
-        self.coordinator.async_set_tariff(self._key, value / self._factor)
+        self._push(value / self._factor)
         self.async_write_ha_state()
+
+
+class BatteryNumber(TariffNumber):
+    """Battery / optimizer parameter."""
+
+    @staticmethod
+    def _params() -> dict:
+        return BATTERY_PARAMS
+
+    def _push(self, value: float) -> None:
+        self.coordinator.planner.async_set_param(self._key, value)

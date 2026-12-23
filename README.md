@@ -56,6 +56,11 @@ series:
 
 Die Lastmodelle werden beim Start und täglich um 03:07 neu aus der Recorder-Statistik gelernt.
 
+## Optimierer (Stufe 5, nur Simulation)
+`sensor.energiemanager_plan_mode` zeigt die geplante Betriebsart der aktuellen Viertelstunde. Der ganze Fahrplan steht im
+Attribut `plan` als `[{t, mode, p, soc, grid}]`. Weitere Sensoren: `plan_power`, `plan_soc` (Verlauf im Attribut `forecast`),
+`plan_benefit` (Vorteil gegenüber Standard-ESS über den Horizont) und `arbitrage_threshold`. **Es wird noch nichts gesteuert.**
+
 ## Monats- und Jahreswerte
 Auf die Kostensensoren (`sensor.energiemanager_cost_*`) jeweils einen Helfer **Verbrauchszähler** (utility_meter)
 mit Zyklus monatlich bzw. jährlich anlegen.

@@ -61,6 +61,22 @@ DEFAULTS = {
     CONF_OUTDOOR_TEMP: "sensor.vitocal_7470763204751123_outside_temperature",
 }
 
+# Battery / optimizer parameters exposed as number entities (same format)
+BATTERY_PARAMS: dict[str, tuple[float, float, float, float, str, float]] = {
+    "battery_capacity_kwh": (84.0, 1.0, 500.0, 0.1, "kWh", 1),
+    "soc_min": (0.0, 0.0, 100.0, 1.0, "%", 1),
+    "soc_max": (100.0, 0.0, 100.0, 1.0, "%", 1),
+    "charge_max_kw": (11.0, 0.0, 50.0, 0.1, "kW", 1),
+    "discharge_max_kw": (12.0, 0.0, 50.0, 0.1, "kW", 1),
+    "eta_charge": (0.95, 0.5, 1.0, 0.001, "%", 100),
+    "eta_discharge": (0.95, 0.5, 1.0, 0.001, "%", 100),
+    "idle_on_w": (160.0, 0.0, 1000.0, 1.0, "W", 1),
+    "idle_standby_w": (80.0, 0.0, 1000.0, 1.0, "W", 1),
+    "wear_eur_per_kwh": (0.0119, 0.0, 0.5, 0.0001, "EUR/kWh", 1),
+    "switch_cost_eur": (0.05, 0.0, 5.0, 0.01, "EUR", 1),
+    "grid_limit_kw": (30.0, 1.0, 100.0, 0.1, "kW", 1),
+}
+
 # Forecast
 FORECAST_HORIZON_H = 48
 HISTORY_DAYS = 56

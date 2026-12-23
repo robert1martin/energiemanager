@@ -27,6 +27,8 @@ async def async_setup_entry(
     entities: list[SwitchEntity] = [TariffSwitch(coordinator, entry, device, "dynamic_buy")]
     if coordinator.forecaster is not None:
         entities.append(WpLearningPauseSwitch(coordinator, entry, device))
+    if coordinator.planner is not None:
+        entities.append(PlannerSwitch(coordinator, entry, device, "allow_grid_charge"))
     async_add_entities(entities)
 
 
@@ -124,3 +126,40 @@ class WpLearningPauseSwitch(SwitchEntity):
     def coordinator_days(self) -> int:
         """Backdate days from the tariff/params (number entity)."""
         return int(getattr(self.fc.tariff, "wp_pause_backdate_days", 0))
+
+
+class PlannerSwitch(SwitchEntity, RestoreEntity):
+    """Boolean optimizer parameter (restored)."""
+
+    _attr_has_entity_name = True
+    _attr_should_poll = False
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(self, coordinator: EnergyCoordinator, entry: ConfigEntry, device: DeviceInfo, key: str) -> None:
+        """Initialize."""
+        self.planner = coordinator.planner
+        self._key = key
+        self._attr_unique_id = f"{entry.entry_id}_param_{key}"
+        self.entity_id = f"switch.{DOMAIN}_{key}"
+        self._attr_translation_key = key
+        self._attr_device_info = device
+        self._attr_is_on = bool(getattr(self.planner.params, key))
+
+    async def async_added_to_hass(self) -> None:
+        """Restore state."""
+        await super().async_added_to_hass()
+        if (last := await self.async_get_last_state()) is not None:
+            self._attr_is_on = last.state == "on"
+        self.planner.async_set_param(self._key, self._attr_is_on)
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        """Turn on."""
+        self._attr_is_on = True
+        self.planner.async_set_param(self._key, True)
+        self.async_write_ha_state()
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        """Turn off."""
+        self._attr_is_on = False
+        self.planner.async_set_param(self._key, False)
+        self.async_write_ha_state()
