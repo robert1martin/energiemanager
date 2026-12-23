@@ -1,6 +1,6 @@
 /*
  * Energiemanager Flow Card
- * Cascade power flow (Netz - Z1 - Markus - Z2 - WP - Z3 - Wir/PV/Akku).
+ * Cascade power flow (grid - Z1 - secondary unit - Z2 - heat pump - Z3 - main unit/PV/battery).
  * Visual style inspired by power-flow-card-plus (flixlix, MIT).
  * No build step, no external dependencies.
  */
@@ -8,22 +8,22 @@
 (() => {
 "use strict";
 
-const CARD_VERSION = "0.5.2";
+const CARD_VERSION = "0.6.0";
 const P = "sensor.energiemanager_";
 
 const DEFAULT_ENTITIES = {
   z1: P + "power_z1",
   z2: P + "power_z2",
   z3: P + "power_z3",
-  markus: P + "power_load_markus",
-  markus_grid: P + "power_markus_grid",
-  markus_own: P + "power_markus_own",
+  secondary: P + "power_load_secondary",
+  secondary_grid: P + "power_secondary_grid",
+  secondary_own: P + "power_secondary_own",
   wp: P + "power_load_wp",
   wp_grid: P + "power_wp_grid",
   wp_own: P + "power_wp_own",
-  wir: P + "power_load_wir",
-  wir_grid: P + "power_wir_grid",
-  wir_own: P + "power_wir_own",
+  main: P + "power_load_main",
+  main_grid: P + "power_main_grid",
+  main_own: P + "power_main_own",
   pv: P + "power_pv_total",
   multi_ac: P + "power_multi_ac",
   pv_ac: P + "power_pv_ac",
@@ -38,11 +38,11 @@ const DEFAULT_ENTITIES = {
 
 const DEFAULT_NAMES = {
   grid: "Netz",
-  markus: "Markus",
+  secondary: "Markus",
   z2: "Z2",
   wp: "WP",
   z3: "Z3",
-  wir: "Wir",
+  main: "Wir",
   pv_ac: "PV AC",
   pv_dc: "PV DC",
   battery: "Batterie",
@@ -52,18 +52,18 @@ const DEFAULT_COLORS = {
   grid: "#488fc2",
   own: "#ff9800",
   battery: "#f06292",
-  markus: "#a280db",
+  secondary: "#a280db",
   wp: "#9acd32",
-  wir: "#7b68ee",
+  main: "#7b68ee",
   pv: "#ff9800",
   battery_node: "#26a69a",
 };
 
 const ICONS = {
   grid: "mdi:transmission-tower",
-  markus: "mdi:home-lightning-bolt",
+  secondary: "mdi:home-lightning-bolt",
   wp: "mdi:heat-pump",
-  wir: "mdi:home-lightning-bolt",
+  main: "mdi:home-lightning-bolt",
   z2: "mdi:meter-electric",
   z3: "mdi:meter-electric",
   pv_ac: "mdi:solar-power-variant",
@@ -79,9 +79,9 @@ const YM = 160; // middle row (bus)
 const YT = 48; // top row
 const YB = 272; // bottom row
 const X = { grid: 45, z2: 180, z3: 315, j: 395, pv_ac: 475 };
-X.markus = (X.grid + X.z2) / 2;
+X.secondary = (X.grid + X.z2) / 2;
 X.wp = (X.z2 + X.z3) / 2;
-X.wir = X.j;
+X.main = X.j;
 X.battery = X.j;
 X.pv_dc = X.pv_ac;
 const BR = 26; // half width of a branch on the bus
@@ -91,9 +91,9 @@ const NODES = {
   z2: { x: X.z2, y: YM, label: "below" },
   z3: { x: X.z3, y: YM, label: "below" },
   pv_ac: { x: X.pv_ac, y: YM, label: "above" },
-  markus: { x: X.markus, y: YT, label: "above" },
+  secondary: { x: X.secondary, y: YT, label: "above" },
   wp: { x: X.wp, y: YT, label: "above" },
-  wir: { x: X.wir, y: YT, label: "above" },
+  main: { x: X.main, y: YT, label: "above" },
   battery: { x: X.battery, y: YB, label: "below" },
   pv_dc: { x: X.pv_dc, y: YB, label: "below" },
 };
@@ -118,20 +118,20 @@ const fromBatUp = (x) =>
 //  id, path, color key (grid | own)
 const FLOWS = [
   // grid supplied
-  { id: "g_markus", d: fromGridUp(X.markus), color: "grid" },
+  { id: "g_secondary", d: fromGridUp(X.secondary), color: "grid" },
   { id: "g_wp", d: fromGridUp(X.wp), color: "grid" },
-  { id: "g_wir", d: fromGridUp(X.wir), color: "grid" },
+  { id: "g_main", d: fromGridUp(X.main), color: "grid" },
   { id: "g_bat", d: `M ${GX} ${YM} L ${X.j - BR} ${YM} Q ${X.j} ${YM} ${X.j} ${BATY}`, color: "grid" },
   // PV AC supplied
-  { id: "pv_wir", d: fromPvUp(X.wir), color: "own" },
+  { id: "pv_main", d: fromPvUp(X.main), color: "own" },
   { id: "pv_bat", d: `M ${PVX} ${YM} L ${X.j + BR} ${YM} Q ${X.j} ${YM} ${X.j} ${BATY}`, color: "own" },
   { id: "pv_wp", d: fromPvUp(X.wp), color: "own" },
-  { id: "pv_markus", d: fromPvUp(X.markus), color: "own" },
+  { id: "pv_secondary", d: fromPvUp(X.secondary), color: "own" },
   { id: "pv_grid", d: `M ${PVX} ${YM} L ${GX} ${YM}`, color: "own" },
   // battery supplied
-  { id: "bat_wir", d: `M ${X.j} ${BATY} L ${X.j} ${TOPY}`, color: "own" },
+  { id: "bat_main", d: `M ${X.j} ${BATY} L ${X.j} ${TOPY}`, color: "own" },
   { id: "bat_wp", d: fromBatUp(X.wp), color: "own" },
-  { id: "bat_markus", d: fromBatUp(X.markus), color: "own" },
+  { id: "bat_secondary", d: fromBatUp(X.secondary), color: "own" },
   { id: "bat_grid", d: `M ${X.j} ${BATY} Q ${X.j} ${YM} ${X.j - BR} ${YM} L ${GX} ${YM}`, color: "own" },
   // DC PV into the battery node
   { id: "dc_bat", d: `M ${X.pv_dc - R} ${YB} L ${X.battery + R} ${YB}`, color: "own" },
@@ -140,7 +140,7 @@ const FLOWS = [
 // Base network = union of all flow routes, split into non-overlapping parts
 const BASE_ROUTES = [
   `M ${GX} ${YM} L ${PVX} ${YM}`, // whole bus
-  ...[X.markus, X.wp, X.wir].flatMap((x) => [
+  ...[X.secondary, X.wp, X.main].flatMap((x) => [
     `M ${x - BR} ${YM} Q ${x} ${YM} ${x} ${TOPY}`,
     `M ${x + BR} ${YM} Q ${x} ${YM} ${x} ${TOPY}`,
   ]),
@@ -169,6 +169,7 @@ class EnergiemanagerFlowCard extends HTMLElement {
       ...config,
       entities: { ...DEFAULT_ENTITIES, ...(config.entities || {}) },
       names: { ...DEFAULT_NAMES, ...(config.names || {}) },
+      _userNames: config.names || {},
       colors: { ...DEFAULT_COLORS, ...(config.colors || {}) },
     };
     this._built = false;
@@ -337,11 +338,11 @@ class EnergiemanagerFlowCard extends HTMLElement {
 
     const nodeColor = {
       grid: c.grid, z2: c.grid, z3: c.own, pv_ac: c.pv, pv_dc: c.pv,
-      markus: c.markus, wp: c.wp, wir: c.wir, battery: c.battery_node,
+      secondary: c.secondary, wp: c.wp, main: c.main, battery: c.battery_node,
     };
     const entityFor = {
-      grid: "z1", z2: "z2", z3: "z3", pv_ac: "pv_ac", pv_dc: "pv_dc", markus: "markus",
-      wp: "wp", wir: "wir", battery: "battery",
+      grid: "z1", z2: "z2", z3: "z3", pv_ac: "pv_ac", pv_dc: "pv_dc", secondary: "secondary",
+      wp: "wp", main: "main", battery: "battery",
     };
     this._nodes = {};
     for (const [key, n] of Object.entries(NODES)) {
@@ -462,11 +463,11 @@ class EnergiemanagerFlowCard extends HTMLElement {
 
   /*
    * Decompose the cascade into source -> sink flows (W).
-   * Grid shares of Markus/WP/Wir and grid->battery come from the integration
+   * Grid shares of secondary/WP/main and grid->battery come from the integration
    * (identical to the billing attribution).
-   * Own power: PV AC first supplies Wir, then charges the battery; battery
-   * discharge covers the rest of Wir. Whatever remains flows left over Z3
-   * and supplies WP, then Markus, then is exported - PV before battery.
+   * Own power: PV AC first supplies main, then charges the battery; battery
+   * discharge covers the rest of main. Whatever remains flows left over Z3
+   * and supplies WP, then secondary, then is exported - PV before battery.
    */
   _decompose(v) {
     const pos = (x) => Math.max(x || 0, 0);
@@ -474,23 +475,23 @@ class EnergiemanagerFlowCard extends HTMLElement {
     const multi = v.multi_ac || 0;
     const batOut = pos(-multi);
     const batIn = pos(multi);
-    const wirOwn = pos(v.wir_own);
+    const mainOwn = pos(v.main_own);
     const gBat = Math.min(pos(v.grid_to_battery), batIn);
 
     const f = {
-      g_markus: pos(v.markus_grid),
+      g_secondary: pos(v.secondary_grid),
       g_wp: pos(v.wp_grid),
-      g_wir: pos(v.wir_grid),
+      g_main: pos(v.main_grid),
       g_bat: gBat,
       dc_bat: pos(v.pv_dc),
     };
-    f.pv_wir = Math.min(pv, wirOwn);
-    f.bat_wir = Math.min(batOut, wirOwn - f.pv_wir);
-    f.pv_bat = Math.min(pv - f.pv_wir, batIn - gBat);
-    const left = { pv: pv - f.pv_wir - f.pv_bat, bat: batOut - f.bat_wir };
+    f.pv_main = Math.min(pv, mainOwn);
+    f.bat_main = Math.min(batOut, mainOwn - f.pv_main);
+    f.pv_bat = Math.min(pv - f.pv_main, batIn - gBat);
+    const left = { pv: pv - f.pv_main - f.pv_bat, bat: batOut - f.bat_main };
     for (const [sink, need0] of [
       ["wp", pos(v.wp_own)],
-      ["markus", pos(v.markus_own)],
+      ["secondary", pos(v.secondary_own)],
       ["grid", pos(v.grid_export)],
     ]) {
       let need = need0;
@@ -504,26 +505,41 @@ class EnergiemanagerFlowCard extends HTMLElement {
     return f;
   }
 
+  _applyUnitNames() {
+    // names configured in the integration, unless overridden in the card
+    const st = this._hass.states[P + "status"];
+    const un = st && st.attributes.unit_names;
+    if (!un) return;
+    const key = JSON.stringify(un);
+    if (key === this._unitNamesKey) return;
+    this._unitNamesKey = key;
+    for (const k of ["main", "secondary"]) {
+      if (un[k] && !this._config._userNames[k]) this._config.names[k] = un[k];
+    }
+    this._built = false;
+  }
+
   _render() {
     if (!this._config || !this._hass) return;
+    this._applyUnitNames();
     if (!this._built) this._build();
     const c = this._config.colors;
     const v = (k) => this._num(k);
 
     const z1 = v("z1"), z2 = v("z2"), z3 = v("z3");
     const g2b = v("grid_to_battery");
-    const markus = v("markus"), wp = v("wp");
+    const secondary = v("secondary"), wp = v("wp");
     const flows = this._decompose({
       pv_ac: v("pv_ac"),
       pv_dc: v("pv_dc"),
       multi_ac: v("multi_ac"),
       grid_to_battery: g2b,
-      markus_grid: v("markus_grid"),
-      markus_own: v("markus_own"),
+      secondary_grid: v("secondary_grid"),
+      secondary_own: v("secondary_own"),
       wp_grid: v("wp_grid"),
       wp_own: v("wp_own"),
-      wir_grid: v("wir_grid"),
-      wir_own: v("wir_own"),
+      main_grid: v("main_grid"),
+      main_own: v("main_own"),
       grid_export: z1 !== null ? Math.max(-z1, 0) : 0,
     });
     for (const f of FLOWS) this._setFlow(f.id, flows[f.id]);
@@ -536,9 +552,9 @@ class EnergiemanagerFlowCard extends HTMLElement {
     this._setNode("z2", arrow(z2) + this._fmtPower(z2), { color: dirColor(z2), ring: dirColor(z2) || c.grid });
     this._setNode("z3", arrow(z3) + this._fmtPower(z3), { color: dirColor(z3), ring: dirColor(z3) || c.own });
 
-    this._setNode("markus", this._fmtPower(markus));
+    this._setNode("secondary", this._fmtPower(secondary));
     this._setNode("wp", this._fmtPower(wp));
-    this._setNode("wir", this._fmtPower(v("wir")));
+    this._setNode("main", this._fmtPower(v("main")));
 
     // PV rings turn grey below min_flow (night / no production)
     const idle = "var(--em-idle, var(--disabled-text-color, #bdbdbd))";
@@ -604,7 +620,7 @@ if (!customElements.get("energiemanager-flow-card")) {
   window.customCards.push({
     type: "energiemanager-flow-card",
     name: "Energiemanager Flow",
-    description: "Kaskadierter Energiefluss Netz – Markus – WP – Wir/PV/Akku",
+    description: "Kaskadierter Energiefluss Netz – Nebeneinheit – WP – Haupteinheit/PV/Akku",
     preview: true,
   });
   console.info(`%c ENERGIEMANAGER-FLOW-CARD %c ${CARD_VERSION} `, "color:white;background:#ff9800", "color:#ff9800");

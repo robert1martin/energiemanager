@@ -8,6 +8,14 @@ Stand v0.3.0: Datenerfassung, Abrechnung und Flow-Karte. Konzept und Stufenplan 
 3. Unter Einstellungen → Geräte & Dienste → Integration hinzufügen → **Energiemanager** die Messstellen prüfen. Sie sind vorbelegt.
 4. Die Parameter (Preise, Anteile) unter dem Gerät „Energiemanager“ → Konfiguration anpassen.
 
+## Einheiten
+Die Kaskade kennt zwei Wohneinheiten:
+- **Haupteinheit (`main`):** rechts auf der Victron-Seite, ihr gehört die PV/Akku-Anlage
+- **Nebeneinheit (`secondary`):** links zwischen Z1 und Z2, bekommt Strom zum Netztarif bzw. Eigenstrom mit Faktor
+
+Die Namen (Standard „Wir“ / „Markus“) werden im Config-Flow vergeben und erscheinen in Entitätsnamen und Karte.
+Entity-IDs sind neutral, z. B. `sensor.energiemanager_cost_secondary_total`.
+
 ## Flow-Karte
 Die Integration lädt die Karte automatisch. Ein Eintrag unter Dashboard-Ressourcen ist nicht nötig, nach einem Update reicht Browser-Neuladen (Strg+F5).
 
@@ -18,9 +26,9 @@ title: Energiefluss
 min_flow: 10          # W, darunter gilt eine Linie als inaktiv
 max_flow: 8000        # W, ab hier maximale Animationsgeschwindigkeit
 show_price: true
-names:
-  markus: Markus
-  wir: Wir
+names:               # überschreibt die Namen aus der Integration
+  secondary: Markus
+  main: Wir
 colors:
   grid: "#488fc2"
   own: "#ff9800"

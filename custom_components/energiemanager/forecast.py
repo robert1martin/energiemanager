@@ -288,7 +288,7 @@ def build_load_samples(
     tz: tzinfo,
     max_kwh: float = 30.0,
 ) -> dict[str, list[HourlySample]]:
-    """Derive hourly consumption of Markus, WP and Wir from meter statistics.
+    """Derive hourly consumption of secondary, WP and main from meter statistics.
 
     ``keys`` maps roles (z1_import, z1_export, ..., house_power, temp) to
     statistic ids; ``stats`` maps statistic id -> {hour: value} where energy
@@ -302,7 +302,7 @@ def build_load_samples(
 
     roles = ("z1_import", "z1_export", "z2_import", "z2_export", "z3_import", "z3_export")
     ser = {r: series(r) for r in roles}
-    out: dict[str, list[HourlySample]] = {"markus": [], "wp": [], "wir": []}
+    out: dict[str, list[HourlySample]] = {"secondary": [], "wp": [], "main": []}
     if any(s is None for s in ser.values()):
         return out
     house = series("house_power")
@@ -310,13 +310,13 @@ def build_load_samples(
     hours = set.intersection(*(set(s.keys()) for s in ser.values()))  # type: ignore[union-attr]
     for h in sorted(hours):
         net = {i: ser[f"z{i}_import"][h] - ser[f"z{i}_export"][h] for i in (1, 2, 3)}  # type: ignore[index]
-        markus = net[1] - net[2]
+        secondary = net[1] - net[2]
         wp = net[2] - net[3]
         t = temp.get(h) if temp else None
         local = h.astimezone(tz)
-        values = {"markus": markus, "wp": wp}
+        values = {"secondary": secondary, "wp": wp}
         if house is not None and h in house:
-            values["wir"] = house[h] / 1000 - markus - wp
+            values["main"] = house[h] / 1000 - secondary - wp
         for name, v in values.items():
             if -0.2 <= v <= max_kwh:
                 out[name].append(HourlySample(local, max(v, 0.0), t))

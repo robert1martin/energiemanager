@@ -79,9 +79,14 @@ def _energy(key: str, value_fn) -> FcDescription:
 def _pv_attrs(name: str):
     return lambda f: {
         "correction_factor": f.data.pv_factor.get(name),
-        "today_kwh": round(f.energy_kwh(getattr(f.data, f"pv_{name}"), day_offset=0), 2),
-        "tomorrow_kwh": round(f.energy_kwh(getattr(f.data, f"pv_{name}"), day_offset=1), 2),
+        "today_kwh": round(f.data.pv_day_kwh.get(name, {}).get("today", 0.0), 2),
+        "today_remaining_kwh": round(f.energy_kwh(getattr(f.data, f"pv_{name}"), day_offset=0), 2),
+        "tomorrow_kwh": round(f.data.pv_day_kwh.get(name, {}).get("tomorrow", 0.0), 2),
     }
+
+
+def _pv_day(day: str):
+    return lambda f: sum(v.get(day, 0.0) for v in f.data.pv_day_kwh.values())
 
 
 def _load_attrs(name: str):
@@ -109,13 +114,14 @@ FORECAST_SENSORS: tuple[FcDescription, ...] = (
     _price("fc_price_sell", "sell"),
     _power("fc_pv_ac", lambda d: d.pv_ac, _pv_attrs("ac")),
     _power("fc_pv_dc", lambda d: d.pv_dc, _pv_attrs("dc")),
-    _power("fc_load_markus", lambda d: d.load.get("markus", []), _load_attrs("markus")),
+    _power("fc_load_secondary", lambda d: d.load.get("secondary", []), _load_attrs("secondary")),
     _power("fc_load_wp", lambda d: d.load.get("wp", []), _load_attrs("wp")),
-    _power("fc_load_wir", lambda d: d.load.get("wir", []), _load_attrs("wir")),
+    _power("fc_load_main", lambda d: d.load.get("main", []), _load_attrs("main")),
     _power("fc_load_total", _total_load),
     _power("fc_surplus", _surplus),
-    _energy("fc_pv_today", lambda f: f.energy_kwh([a + b for a, b in zip(f.data.pv_ac, f.data.pv_dc, strict=True)], day_offset=0)),
-    _energy("fc_pv_tomorrow", lambda f: f.energy_kwh([a + b for a, b in zip(f.data.pv_ac, f.data.pv_dc, strict=True)], day_offset=1)),
+    _energy("fc_pv_today", _pv_day("today")),
+    _energy("fc_pv_today_remaining", lambda f: f.energy_kwh([a + b for a, b in zip(f.data.pv_ac, f.data.pv_dc, strict=True)], day_offset=0)),
+    _energy("fc_pv_tomorrow", _pv_day("tomorrow")),
     _energy("fc_load_next_24h", lambda f: f.energy_kwh(_total_load(f.data), hours=24)),
 )
 
@@ -132,6 +138,7 @@ class ForecastSensor(SensorEntity):
         self.fc = fc
         self.entity_description = description
         self._attr_unique_id = f"{entry.entry_id}_{description.key}"
+        self._attr_translation_placeholders = fc.unit_names
         self.entity_id = f"sensor.{DOMAIN}_{description.key}"
         self._attr_device_info = device
 

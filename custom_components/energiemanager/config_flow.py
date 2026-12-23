@@ -15,6 +15,8 @@ from .const import (
     CONF_BAT_POWER,
     CONF_BAT_SOC,
     CONF_HOUSE_POWER,
+    CONF_NAME_MAIN,
+    CONF_NAME_SECONDARY,
     CONF_OUTDOOR_TEMP,
     CONF_PV_AC_FORECAST,
     CONF_PV_DC_FORECAST,
@@ -49,7 +51,11 @@ _SOC = selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor"))
 _BOOL = selector.BooleanSelector()
 
 # (key, selector, required)
+_TEXT = selector.TextSelector()
+
 FIELDS: tuple[tuple[str, Any, bool], ...] = (
+    (CONF_NAME_MAIN, _TEXT, True),
+    (CONF_NAME_SECONDARY, _TEXT, True),
     (CONF_Z1_POWER, _POWER, True),
     (CONF_Z1_IMPORT, _ENERGY, False),
     (CONF_Z1_EXPORT, _ENERGY, False),
@@ -82,6 +88,8 @@ def _schema(current: dict[str, Any], use_defaults: bool = False) -> vol.Schema:
     schema: dict[Any, Any] = {}
     for key, sel, required in FIELDS:
         default = current.get(key, DEFAULTS.get(key) if use_defaults else None)
+        if sel is _TEXT and not default:
+            default = DEFAULTS.get(key)
         if sel is _BOOL:
             schema[vol.Optional(key, default=bool(default))] = sel
             continue
@@ -97,7 +105,7 @@ class EnergiemanagerConfigFlow(ConfigFlow, domain=DOMAIN):
     """Handle the config flow."""
 
     VERSION = 1
-    MINOR_VERSION = 3
+    MINOR_VERSION = 4
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Assign input entities."""

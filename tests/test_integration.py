@@ -67,10 +67,10 @@ async def test_flows_and_energy(hass: HomeAssistant, freezer) -> None:
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
 
-    assert float(_state(hass, "power_markus_grid").state) == 900
+    assert float(_state(hass, "power_secondary_grid").state) == 900
     assert float(_state(hass, "power_wp_grid").state) == 180
     assert float(_state(hass, "power_wp_own").state) == 842
-    assert float(_state(hass, "power_load_wir").state) == 431
+    assert float(_state(hass, "power_load_main").state) == 431
     assert float(_state(hass, "battery_soc").state) == 4.3
     assert _state(hass, "status").state == "ok"
 
@@ -86,11 +86,11 @@ async def test_flows_and_energy(hass: HomeAssistant, freezer) -> None:
     wp = 0.18 * p + 0.842 * 0.75 * p
     share = 0.4 / 3 + 0.6 * 72 / 209
     assert float(_state(hass, "cost_wp_total").state) == pytest.approx(wp, rel=0.02)
-    assert float(_state(hass, "cost_wp_markus").state) == pytest.approx(wp * share, rel=0.02)
-    assert float(_state(hass, "cost_markus_energy").state) == pytest.approx(0.9 * p, rel=0.02)
+    assert float(_state(hass, "cost_wp_secondary").state) == pytest.approx(wp * share, rel=0.02)
+    assert float(_state(hass, "cost_secondary_energy").state) == pytest.approx(0.9 * p, rel=0.02)
     assert float(_state(hass, "tenant_wp_share").state) == pytest.approx(share * 100, abs=0.01)
     assert float(_state(hass, "sell_price").state) == pytest.approx(0.0776)
-    assert _state(hass, "status").attributes["wir_method"] == "house_consumption"
+    assert _state(hass, "status").attributes["main_method"] == "house_consumption"
 
     # Change a parameter via number entity (displayed in %)
     await hass.services.async_call(
@@ -121,7 +121,7 @@ async def test_restore(hass: HomeAssistant) -> None:
     mock_restore_cache_with_extra_data(hass, [
         (State("sensor.energiemanager_energy_wp_own", "12.5"),
          {"native_value": 12.5, "native_unit_of_measurement": "kWh"}),
-        (State("sensor.energiemanager_cost_markus_total", "33.3"),
+        (State("sensor.energiemanager_cost_secondary_total", "33.3"),
          {"native_value": 33.3, "native_unit_of_measurement": "EUR"}),
         (State("number.energiemanager_price_buy", "0.3"),
          {"native_value": 0.3, "native_min_value": 0, "native_max_value": 1,
@@ -133,7 +133,7 @@ async def test_restore(hass: HomeAssistant) -> None:
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     assert float(_state(hass, "energy_wp_own").state) == pytest.approx(12.5, abs=0.001)
-    assert float(_state(hass, "cost_markus_total").state) == pytest.approx(33.3, abs=0.01)
+    assert float(_state(hass, "cost_secondary_total").state) == pytest.approx(33.3, abs=0.01)
     assert hass.states.get("number.energiemanager_price_buy").state == "0.3"
     assert entry.runtime_data.tariff.price_buy == 0.3
 

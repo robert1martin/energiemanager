@@ -60,7 +60,7 @@ async def test_forecast_sensors(hass: HomeAssistant) -> None:
         s += [HourlySample(dt_util.now() - timedelta(hours=h), 1.0, 15.0) for h in range(200, 400)]
         local = dt_util.now()
         self.profiles["wp"].fit(s, local, use_temp=True)
-        self.profiles["markus"].fit([HourlySample(x.start, 0.4) for x in s], local)
+        self.profiles["secondary"].fit([HourlySample(x.start, 0.4) for x in s], local)
 
     entry = MockConfigEntry(domain=DOMAIN, data=dict(DEFAULTS), version=1, minor_version=3)
     entry.add_to_hass(hass)
@@ -82,13 +82,15 @@ async def test_forecast_sensors(hass: HomeAssistant) -> None:
     assert float(pv.state) == 2000
     assert pv.attributes["correction_factor"] == 1.0
     assert pv.attributes["tomorrow_kwh"] == pytest.approx(1.0)
+    # whole day incl. elapsed slots: add a slot in the past of today
+    assert pv.attributes["today_kwh"] == pytest.approx(pv.attributes["today_remaining_kwh"])
     assert float(hass.states.get("sensor.energiemanager_fc_pv_dc").state) == 0
 
     # WP: beta 0.1 kW/K, temperature -3 from weather -> alpha + 0.1*18
     wp = hass.states.get("sensor.energiemanager_fc_load_wp")
     assert wp.attributes["beta_kw_per_k"] == pytest.approx(0.1, rel=0.01)
     assert float(wp.state) == pytest.approx(1000 + 100 * 18, rel=0.02)
-    assert float(hass.states.get("sensor.energiemanager_fc_load_markus").state) == pytest.approx(400)
+    assert float(hass.states.get("sensor.energiemanager_fc_load_secondary").state) == pytest.approx(400)
 
     # dynamic tariff switch -> buy price follows spot
     await hass.services.async_call("switch", "turn_on",
@@ -112,7 +114,8 @@ async def test_migration_adds_new_inputs(hass: HomeAssistant) -> None:
     with patch("custom_components.energiemanager.forecaster.Forecaster.async_refit"):
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
-    assert entry.minor_version == 3
+    assert entry.minor_version == 4
+    assert entry.data["name_main"] == "Wir" and entry.data["name_secondary"] == "Markus"
     assert entry.data["pv_ac_forecast"] == "sensor.energy_production_today_3"
     assert entry.data["spot_price"] == "sensor.epex_spot_data_market_price"
     # added even if the entity does not exist yet (other integration still loading)
@@ -153,9 +156,9 @@ async def test_refit_from_statistics(hass: HomeAssistant, recorder_mock) -> None
     await hass.async_block_till_done()
     await entry.runtime_data.forecaster.async_refit()
     entry.runtime_data.forecaster.async_rebuild()
-    markus = hass.states.get("sensor.energiemanager_fc_load_markus")
-    assert markus.attributes["samples"] > 200
-    assert float(markus.state) == pytest.approx(1000, rel=0.01)
+    secondary = hass.states.get("sensor.energiemanager_fc_load_secondary")
+    assert secondary.attributes["samples"] > 200
+    assert float(secondary.state) == pytest.approx(1000, rel=0.01)
     assert float(hass.states.get("sensor.energiemanager_fc_load_wp").state) == pytest.approx(1500, rel=0.01)
     wp_samples = hass.states.get("sensor.energiemanager_fc_load_wp").attributes["samples"]
 
@@ -167,7 +170,7 @@ async def test_refit_from_statistics(hass: HomeAssistant, recorder_mock) -> None
     assert sw.state == "on" and sw.attributes["excluded_periods"][0]["end"] is None
     paused = hass.states.get("sensor.energiemanager_fc_load_wp").attributes["samples"]
     assert wp_samples - paused >= 3 * 24 - 1
-    assert hass.states.get("sensor.energiemanager_fc_load_markus").attributes["samples"] > paused
+    assert hass.states.get("sensor.energiemanager_fc_load_secondary").attributes["samples"] > paused
     await hass.services.async_call("switch", "turn_off",
                                    {"entity_id": "switch.energiemanager_wp_learning_paused"}, blocking=True)
     sw = hass.states.get("switch.energiemanager_wp_learning_paused")
@@ -199,4 +202,56 @@ async def test_initial_fit_waits_for_start(hass: HomeAssistant) -> None:
         assert calls == [1]
     # PV from the forecast sensor that appeared during startup
     assert float(hass.states.get("sensor.energiemanager_fc_pv_ac").state) == 2000
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_pv_today_includes_elapsed(hass: HomeAssistant) -> None:
+    """today_kwh counts the whole day, remaining only from now on."""
+    now, _ = _setup_inputs(hass)
+    past = now - timedelta(hours=1)
+    q = {(past + i * timedelta(minutes=15)).isoformat(): 250 for i in range(4)}  # 1 kWh in the past
+    q[now.isoformat()] = 500  # 0.5 kWh now
+    if past.date() == now.date():
+        hass.states.async_set("sensor.energy_production_today_3", "1.5", {"wh_period_15m": q})
+        entry = MockConfigEntry(domain=DOMAIN, data=dict(DEFAULTS), version=1, minor_version=4)
+        entry.add_to_hass(hass)
+        with patch("custom_components.energiemanager.forecaster.Forecaster.async_refit"):
+            assert await hass.config_entries.async_setup(entry.entry_id)
+            await hass.async_block_till_done()
+        pv = hass.states.get("sensor.energiemanager_fc_pv_ac")
+        assert pv.attributes["today_kwh"] == pytest.approx(1.5)
+        assert pv.attributes["today_remaining_kwh"] == pytest.approx(0.5)
+        assert float(hass.states.get("sensor.energiemanager_fc_pv_today").state) == pytest.approx(1.5)
+        assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_unit_rename_migration(hass: HomeAssistant) -> None:
+    """Old markus/wir entities are renamed, names are configurable."""
+    from homeassistant.helpers import entity_registry as er
+
+    _setup_inputs(hass)
+    cfg = {k: v for k, v in DEFAULTS.items() if k not in ("name_main", "name_secondary")}
+    entry = MockConfigEntry(domain=DOMAIN, data=cfg, version=1, minor_version=3)
+    entry.add_to_hass(hass)
+    reg = er.async_get(hass)
+    old = reg.async_get_or_create("sensor", DOMAIN, f"{entry.entry_id}_cost_markus_total",
+                                  config_entry=entry, suggested_object_id="energiemanager_cost_markus_total")
+    old2 = reg.async_get_or_create("sensor", DOMAIN, f"{entry.entry_id}_energy_wir_own",
+                                   config_entry=entry, suggested_object_id="energiemanager_energy_wir_own")
+    old3 = reg.async_get_or_create("sensor", DOMAIN, f"{entry.entry_id}_cost_wp_me",
+                                   config_entry=entry, suggested_object_id="energiemanager_cost_wp_me")
+    assert old.entity_id == "sensor.energiemanager_cost_markus_total"
+    with patch("custom_components.energiemanager.forecaster.Forecaster.async_refit"):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    assert entry.minor_version == 4
+    assert reg.async_get("sensor.energiemanager_cost_secondary_total").unique_id == f"{entry.entry_id}_cost_secondary_total"
+    assert reg.async_get("sensor.energiemanager_energy_main_own") is not None
+    assert reg.async_get("sensor.energiemanager_cost_wp_main") is not None
+    assert reg.async_get("sensor.energiemanager_cost_markus_total") is None
+    assert hass.states.get("sensor.energiemanager_cost_secondary_total") is not None
+    st = hass.states.get("sensor.energiemanager_status")
+    assert st.attributes["unit_names"] == {"main": "Wir", "secondary": "Markus"}
+    # name placeholder resolved in entity name
+    assert "Markus" in hass.states.get("sensor.energiemanager_power_load_secondary").name
     assert await hass.config_entries.async_unload(entry.entry_id)

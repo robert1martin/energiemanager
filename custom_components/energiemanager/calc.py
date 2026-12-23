@@ -9,7 +9,7 @@ Sign convention (all powers in W):
     p_bat       > 0  -> battery charging, < 0 -> discharging (Victron convention)
 
 Topology (cascade):
-    Grid -Z1- [Markus] -Z2- [WP] -Z3- [Wir, FoxESS AC-PV, Victron(MPPT, battery)]
+    Grid -Z1- [secondary] -Z2- [WP] -Z3- [main, AC-PV, Victron(MPPT, battery)]
 """
 
 from __future__ import annotations
@@ -39,15 +39,15 @@ def energy_to_kwh(value: float, unit: str | None) -> float:
 class Flows:
     """Instantaneous power flows in W (all values >= 0 except residual)."""
 
-    load_markus: float
+    load_secondary: float
     load_wp: float
-    load_wir: float | None
-    markus_grid: float
-    markus_own: float
+    load_main: float | None
+    secondary_grid: float
+    secondary_own: float
     wp_grid: float
     wp_own: float
-    wir_grid: float | None
-    wir_own: float | None
+    main_grid: float | None
+    main_own: float | None
     grid_to_battery: float | None
     grid_import: float
     grid_export: float
@@ -90,16 +90,16 @@ def compute_flows(
     Hence for a load between two meters the grid share is limited by the power
     still flowing to the right at the downstream meter.
 
-    Wir load:
+    Main unit load:
     * exact, if the AC-in power of the MultiPlus units is known
       (``p_acin`` > 0 = Multis draw power from the AC bus):
           L_Wir = P3 + PV_AC - P_ACin
     * from the total AC consumption of the house (Victron "AC consumption"
-      when the ESS grid meter is Z1): ``p_house`` = Markus + WP + Wir
+      when the ESS grid meter is Z1): ``p_house`` = secondary + WP + main
           L_Wir = P_house - (P1 - P3)
     * approximation via the Victron DC balance (requires ``p_bat``):
           L_Wir = P3 + PV_AC + PV_DC - P_bat
-      Here inverter losses and idle consumption are attributed to "Wir".
+      Here inverter losses and idle consumption are attributed to the main unit.
 
     Inverter losses (incl. idle consumption) are available if ``p_bat`` and
     one of ``p_acin``/``p_house`` are known:
@@ -108,50 +108,50 @@ def compute_flows(
     p_pv_ac = max(p_pv_ac, 0.0)
     p_pv_dc = max(p_pv_dc, 0.0)
 
-    load_markus = max(p1 - p2, 0.0)
+    load_secondary = max(p1 - p2, 0.0)
     load_wp = max(p2 - p3, 0.0)
-    markus_grid, markus_own = _split(load_markus, p1)
+    secondary_grid, secondary_own = _split(load_secondary, p1)
     wp_grid, wp_own = _split(load_wp, p2)
 
-    load_wir: float | None
+    load_main: float | None
     if p_acin is not None:
-        load_wir = max(p3 + p_pv_ac - p_acin, 0.0)
+        load_main = max(p3 + p_pv_ac - p_acin, 0.0)
     elif p_house is not None:
-        load_wir = max(p_house - (p1 - p3), 0.0)
+        load_main = max(p_house - (p1 - p3), 0.0)
     elif p_bat is not None:
-        load_wir = max(p3 + p_pv_ac + p_pv_dc - p_bat, 0.0)
+        load_main = max(p3 + p_pv_ac + p_pv_dc - p_bat, 0.0)
     else:
-        load_wir = None
+        load_main = None
 
-    wir_grid = wir_own = grid_to_battery = None
-    if load_wir is not None:
-        wir_grid, wir_own = _split(load_wir, p3)
-        grid_to_battery = max(p3, 0.0) - wir_grid
+    main_grid = main_own = grid_to_battery = None
+    if load_main is not None:
+        main_grid, main_own = _split(load_main, p3)
+        grid_to_battery = max(p3, 0.0) - main_grid
 
     # AC power of the MultiPlus units (+ = Multis draw from AC bus, - = feed)
     multi_ac: float | None = None
     if p_acin is not None:
         multi_ac = p_acin
-    elif load_wir is not None:
-        multi_ac = p3 + p_pv_ac - load_wir
+    elif load_main is not None:
+        multi_ac = p3 + p_pv_ac - load_main
 
     battery_charge = battery_discharge = inverter_losses = None
     if p_bat is not None:
         battery_charge = max(p_bat, 0.0)
         battery_discharge = max(-p_bat, 0.0)
-        if load_wir is not None and (p_acin is not None or p_house is not None):
-            inverter_losses = max(p3 + p_pv_ac + p_pv_dc - p_bat - load_wir, 0.0)
+        if load_main is not None and (p_acin is not None or p_house is not None):
+            inverter_losses = max(p3 + p_pv_ac + p_pv_dc - p_bat - load_main, 0.0)
 
     return Flows(
-        load_markus=load_markus,
+        load_secondary=load_secondary,
         load_wp=load_wp,
-        load_wir=load_wir,
-        markus_grid=markus_grid,
-        markus_own=markus_own,
+        load_main=load_main,
+        secondary_grid=secondary_grid,
+        secondary_own=secondary_own,
         wp_grid=wp_grid,
         wp_own=wp_own,
-        wir_grid=wir_grid,
-        wir_own=wir_own,
+        main_grid=main_grid,
+        main_own=main_own,
         grid_to_battery=grid_to_battery,
         grid_import=max(p1, 0.0),
         grid_export=max(-p1, 0.0),
@@ -301,16 +301,16 @@ class Tariff:
 
 
 COST_KEYS = (
-    "markus_energy",
-    "markus_base_fee",
+    "secondary_energy",
+    "secondary_base_fee",
     "wp_total",
-    "wp_markus",
-    "wp_me",
-    "markus_total",
+    "wp_secondary",
+    "wp_main",
+    "secondary_total",
     "grid_cost",
     "feedin_revenue",
     "feedin_fees",
-    "net_cost_me",
+    "net_cost_main",
 )
 
 
@@ -322,29 +322,29 @@ def cost_increments(
 ) -> dict[str, float]:
     """Cost increments (EUR) for energy deltas (kWh) and elapsed time.
 
-    ``energy`` keys used: markus_grid, markus_own, wp_grid, wp_own,
+    ``energy`` keys used: secondary_grid, secondary_own, wp_grid, wp_own,
     grid_import, grid_export. Missing keys count as 0.
     If ``spot`` is None the feed-in revenue cannot be determined and is
     omitted (key absent).
     """
-    e = {k: energy.get(k, 0.0) for k in ("markus_grid", "markus_own", "wp_grid", "wp_own", "grid_import", "grid_export")}
+    e = {k: energy.get(k, 0.0) for k in ("secondary_grid", "secondary_own", "wp_grid", "wp_own", "grid_import", "grid_export")}
     t = tariff.price_buy
     f = tariff.tenant_energy_factor
     s = tariff.tenant_wp_share
     months = max(dt_s, 0.0) / SECONDS_PER_MONTH
 
     inc: dict[str, float] = {}
-    inc["markus_energy"] = e["markus_grid"] * t + e["markus_own"] * f * t
-    inc["markus_base_fee"] = tariff.base_fee_month * tariff.tenant_base_fee_share * months
+    inc["secondary_energy"] = e["secondary_grid"] * t + e["secondary_own"] * f * t
+    inc["secondary_base_fee"] = tariff.base_fee_month * tariff.tenant_base_fee_share * months
     inc["wp_total"] = e["wp_grid"] * t + e["wp_own"] * f * t
-    inc["wp_markus"] = s * inc["wp_total"]
-    inc["wp_me"] = inc["wp_total"] - inc["wp_markus"]
-    inc["markus_total"] = inc["markus_energy"] + inc["wp_markus"] + inc["markus_base_fee"]
+    inc["wp_secondary"] = s * inc["wp_total"]
+    inc["wp_main"] = inc["wp_total"] - inc["wp_secondary"]
+    inc["secondary_total"] = inc["secondary_energy"] + inc["wp_secondary"] + inc["secondary_base_fee"]
     inc["grid_cost"] = e["grid_import"] * t + tariff.base_fee_month * months
     inc["feedin_fees"] = (tariff.feedin_fixed_month + tariff.marketing_month) * months
     revenue = 0.0
     if spot is not None:
         revenue = e["grid_export"] * tariff.sell_price(spot)
         inc["feedin_revenue"] = revenue
-    inc["net_cost_me"] = inc["grid_cost"] + inc["feedin_fees"] - inc["markus_total"] - revenue
+    inc["net_cost_main"] = inc["grid_cost"] + inc["feedin_fees"] - inc["secondary_total"] - revenue
     return inc

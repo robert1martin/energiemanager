@@ -37,6 +37,8 @@ from .const import (
     CONF_BAT_POWER,
     CONF_BAT_SOC,
     CONF_HOUSE_POWER,
+    CONF_NAME_MAIN,
+    CONF_NAME_SECONDARY,
     CONF_SPOT_PRICE,
     CONF_INVERT_ACIN,
     CONF_INVERT_BAT,
@@ -57,6 +59,8 @@ from .const import (
     MIN_RECALC_S,
     REQUIRED_POWER,
     UPDATE_INTERVAL_S,
+    DEFAULT_NAME_MAIN,
+    DEFAULT_NAME_SECONDARY,
 )
 
 from .prices import price_to_eur_kwh  # noqa: E402
@@ -86,15 +90,15 @@ ENERGY_KEYS = (
 
 # Flow keys that are integrated into energy counters
 INTEGRATED_FLOWS = (
-    "load_markus",
-    "markus_grid",
-    "markus_own",
+    "load_secondary",
+    "secondary_grid",
+    "secondary_own",
     "load_wp",
     "wp_grid",
     "wp_own",
-    "load_wir",
-    "wir_grid",
-    "wir_own",
+    "load_main",
+    "main_grid",
+    "main_own",
     "grid_to_battery",
     "inverter_losses",
     "grid_import",
@@ -111,8 +115,8 @@ class EnergyData:
     flows: Flows | None = None
     soc: float | None = None
     spot: float | None = None
-    wir_method: str | None = None
-    meter_markus_kwh: float | None = None
+    main_method: str | None = None
+    meter_secondary_kwh: float | None = None
     meter_wp_kwh: float | None = None
     energy: dict[str, float] = field(default_factory=dict)
     missing: list[str] = field(default_factory=list)
@@ -128,9 +132,13 @@ class EnergyCoordinator:
         self.data = EnergyData()
         self.integrator = EnergyIntegrator(max_gap_s=MAX_GAP_S)
         # Exact consumption from bidirectional meter registers (delta based)
-        self.meter_markus = MeterDeltaCounter()
+        self.meter_secondary = MeterDeltaCounter()
         self.meter_wp = MeterDeltaCounter()
         self.tariff = Tariff()
+        self.unit_names = {
+            "main": config.get(CONF_NAME_MAIN) or DEFAULT_NAME_MAIN,
+            "secondary": config.get(CONF_NAME_SECONDARY) or DEFAULT_NAME_SECONDARY,
+        }
         self.forecaster: Any = None  # set in __init__.async_setup_entry
         self.costs: dict[str, float] = {}
         self._cost_ts: float | None = None
@@ -272,17 +280,17 @@ class EnergyCoordinator:
             data.available = True
             data.flows = flows
             if p_acin is not None:
-                data.wir_method = "acin"
+                data.main_method = "acin"
             elif p_house is not None:
-                data.wir_method = "house_consumption"
+                data.main_method = "house_consumption"
             elif p_bat is not None:
-                data.wir_method = "dc_balance"
+                data.main_method = "dc_balance"
             fd = flows.as_dict()
             self.integrator.update(now, {k: fd[k] for k in INTEGRATED_FLOWS})
 
         data.energy = dict(self.integrator.totals)
-        data.meter_markus_kwh = self._meter_update(
-            self.meter_markus, CONF_Z1_IMPORT, CONF_Z1_EXPORT, CONF_Z2_IMPORT, CONF_Z2_EXPORT
+        data.meter_secondary_kwh = self._meter_update(
+            self.meter_secondary, CONF_Z1_IMPORT, CONF_Z1_EXPORT, CONF_Z2_IMPORT, CONF_Z2_EXPORT
         )
         data.meter_wp_kwh = self._meter_update(
             self.meter_wp, CONF_Z2_IMPORT, CONF_Z2_EXPORT, CONF_Z3_IMPORT, CONF_Z3_EXPORT

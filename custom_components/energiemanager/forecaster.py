@@ -54,7 +54,7 @@ from .prices import price_to_eur_kwh
 
 _LOGGER = logging.getLogger(__name__)
 
-LOADS = ("markus", "wp", "wir")
+LOADS = ("secondary", "wp", "main")
 STORE_VERSION = 1
 
 
@@ -71,6 +71,7 @@ class ForecastData:
     temp: list[float | None] = field(default_factory=list)
     load: dict[str, list[float]] = field(default_factory=dict)
     pv_factor: dict[str, float] = field(default_factory=dict)
+    pv_day_kwh: dict[str, dict[str, float]] = field(default_factory=dict)
     load_info: dict[str, dict] = field(default_factory=dict)
     stats_info: dict[str, int] = field(default_factory=dict)
     price_horizon: datetime | None = None
@@ -86,6 +87,7 @@ class Forecaster:
         self.config = config
         self.tariff = tariff
         self.data = ForecastData()
+        self.unit_names: dict[str, str] = {}
         self.profiles = {name: LoadProfile() for name in LOADS}
         self.pv_corr = {"ac": PvCorrection(), "dc": PvCorrection()}
         self.stats_info: dict[str, int] = {}
@@ -339,6 +341,15 @@ class Forecaster:
             f = self.pv_corr[name].factor
             d.pv_factor[name] = round(f, 3)
             setattr(d, f"pv_{name}", [round(series.get(s, 0.0) * f, 1) for s in slots])
+            # whole calendar days (incl. elapsed slots of today), corrected
+            today = now.date()
+            day_sum = {"today": 0.0, "tomorrow": 0.0}
+            for s, w in series.items():
+                if s.date() == today:
+                    day_sum["today"] += w / 4000 * f
+                elif s.date() == today + timedelta(days=1):
+                    day_sum["tomorrow"] += w / 4000 * f
+            d.pv_day_kwh[name] = day_sum
 
         # temperature and loads
         fallback = self._float_state(CONF_OUTDOOR_TEMP)

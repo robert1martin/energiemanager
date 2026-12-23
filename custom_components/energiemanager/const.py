@@ -25,12 +25,19 @@ CONF_PV_AC_FORECAST = "pv_ac_forecast"
 CONF_PV_DC_FORECAST = "pv_dc_forecast"
 CONF_WEATHER = "weather"
 CONF_OUTDOOR_TEMP = "outdoor_temp"
+CONF_NAME_MAIN = "name_main"
+CONF_NAME_SECONDARY = "name_secondary"
 CONF_INVERT_BAT = "invert_battery_power"
 CONF_INVERT_ACIN = "invert_acin_power"
 
 REQUIRED_POWER = (CONF_Z1_POWER, CONF_Z2_POWER, CONF_Z3_POWER)
 
+DEFAULT_NAME_MAIN = "Wir"
+DEFAULT_NAME_SECONDARY = "Markus"
+
 DEFAULTS = {
+    CONF_NAME_MAIN: DEFAULT_NAME_MAIN,
+    CONF_NAME_SECONDARY: DEFAULT_NAME_SECONDARY,
     CONF_Z1_POWER: "sensor.netzzahler_grid_power",
     CONF_Z1_IMPORT: "sensor.netzzahler_netz_bezug",
     CONF_Z1_EXPORT: "sensor.netzzahler_netz_einspeisung",

@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 from pathlib import Path
+import re
 
 from homeassistant.components.frontend import add_extra_js_url
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import config_validation as cv, entity_registry as er
 from homeassistant.helpers.typing import ConfigType
 
 from .const import DOMAIN
@@ -20,7 +21,7 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 CARD_FILE = "energiemanager-flow-card.js"
 CARD_URL_BASE = f"/{DOMAIN}_static"
-CARD_VERSION = "0.5.2"
+CARD_VERSION = "0.6.0"
 
 PLATFORMS: list[Platform] = [Platform.NUMBER, Platform.SWITCH, Platform.SENSOR]
 
@@ -42,6 +43,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: EnergiemanagerConfigEntr
     config = dict(entry.options or entry.data)
     coordinator = EnergyCoordinator(hass, config)
     coordinator.forecaster = Forecaster(hass, config, coordinator.tariff)
+    coordinator.forecaster.unit_names = coordinator.unit_names
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     # Start after entities restored their counters / parameters
@@ -86,7 +88,60 @@ async def async_migrate_entry(hass: HomeAssistant, entry: EnergiemanagerConfigEn
             options=add(entry.options) if entry.options else entry.options,
             minor_version=3,
         )
+
+    if entry.version == 1 and entry.minor_version < 4:
+        _migrate_unit_names(hass, entry)
     return True
+
+
+# markus -> secondary, wir -> main (keeps history: unique_id and entity_id are
+# renamed in the entity registry, statistics follow the entity_id rename)
+_ID_RENAMES = (
+    (re.compile(r"(?<![a-z])markus(?![a-z])"), "secondary"),
+    (re.compile(r"(?<![a-z])wir(?![a-z])"), "main"),
+    (re.compile(r"\bwp_me\b"), "wp_main"),
+    (re.compile(r"\bnet_cost_me\b"), "net_cost_main"),
+)
+
+
+def _new_id(value: str) -> str:
+    for rx, rep in _ID_RENAMES:
+        value = rx.sub(rep, value)
+    return value
+
+
+def _migrate_unit_names(hass: HomeAssistant, entry: EnergiemanagerConfigEntry) -> None:
+    from .const import (  # noqa: PLC0415
+        CONF_NAME_MAIN,
+        CONF_NAME_SECONDARY,
+        DEFAULT_NAME_MAIN,
+        DEFAULT_NAME_SECONDARY,
+    )
+
+    ent_reg = er.async_get(hass)
+    for ent in er.async_entries_for_config_entry(ent_reg, entry.entry_id):
+        new_uid = _new_id(ent.unique_id)
+        new_eid = ent.entity_id
+        if ent.entity_id.startswith(("sensor.energiemanager_", "number.energiemanager_")):
+            new_eid = _new_id(ent.entity_id)
+        if new_uid == ent.unique_id and new_eid == ent.entity_id:
+            continue
+        if new_eid != ent.entity_id and ent_reg.async_get(new_eid) is not None:
+            new_eid = ent.entity_id  # target exists - keep entity_id
+        ent_reg.async_update_entity(ent.entity_id, new_unique_id=new_uid, new_entity_id=new_eid)
+
+    def add(values: dict) -> dict:
+        out = dict(values)
+        out.setdefault(CONF_NAME_MAIN, DEFAULT_NAME_MAIN)
+        out.setdefault(CONF_NAME_SECONDARY, DEFAULT_NAME_SECONDARY)
+        return out
+
+    hass.config_entries.async_update_entry(
+        entry,
+        data=add(entry.data),
+        options=add(entry.options) if entry.options else entry.options,
+        minor_version=4,
+    )
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: EnergiemanagerConfigEntry) -> bool:

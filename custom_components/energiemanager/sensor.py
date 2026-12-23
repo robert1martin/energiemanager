@@ -50,15 +50,15 @@ POWER_SENSORS: tuple[PowerDescription, ...] = tuple(
         suggested_display_precision=0,
     )
     for key in (
-        "load_markus",
-        "markus_grid",
-        "markus_own",
+        "load_secondary",
+        "secondary_grid",
+        "secondary_own",
         "load_wp",
         "wp_grid",
         "wp_own",
-        "load_wir",
-        "wir_grid",
-        "wir_own",
+        "load_main",
+        "main_grid",
+        "main_own",
         "grid_to_battery",
         "grid_import",
         "grid_export",
@@ -94,28 +94,28 @@ ENERGY_SENSORS: tuple[EnergyDescription, ...] = (
     *(
         _integrated(k)
         for k in (
-            "load_markus",
-            "markus_grid",
-            "markus_own",
+            "load_secondary",
+            "secondary_grid",
+            "secondary_own",
             "load_wp",
             "wp_grid",
             "wp_own",
-            "load_wir",
-            "wir_grid",
-            "wir_own",
+            "load_main",
+            "main_grid",
+            "main_own",
             "grid_to_battery",
             "inverter_losses",
         )
     ),
     EnergyDescription(
-        key="meter_markus",
-        translation_key="meter_markus",
+        key="meter_secondary",
+        translation_key="meter_secondary",
         device_class=SensorDeviceClass.ENERGY,
         state_class=SensorStateClass.TOTAL_INCREASING,
         native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
         suggested_display_precision=3,
-        value_fn=lambda c: c.meter_markus.total if c.meter_markus.initialized else None,
-        restore_fn=lambda c, v: c.meter_markus.restore(v),
+        value_fn=lambda c: c.meter_secondary.total if c.meter_secondary.initialized else None,
+        restore_fn=lambda c, v: c.meter_secondary.restore(v),
     ),
     EnergyDescription(
         key="meter_wp",
@@ -169,6 +169,7 @@ class _Base(SensorEntity):
         self.coordinator = coordinator
         self.entity_description = description
         self._attr_unique_id = f"{entry.entry_id}_{description.key}"
+        self._attr_translation_placeholders = coordinator.unit_names
         # Stable, language independent entity ids (used by the flow card)
         self.entity_id = f"sensor.{DOMAIN}_{description.key}"
         self._attr_device_info = device
@@ -264,13 +265,14 @@ class StatusSensor(_Base):
     def _update_from(self, data: EnergyData) -> None:
         if not data.available:
             self._attr_native_value = "unavailable"
-        elif data.missing or data.wir_method is None:
+        elif data.missing or data.main_method is None:
             self._attr_native_value = "degraded"
         else:
             self._attr_native_value = "ok"
         self._attr_extra_state_attributes = {
             "missing_inputs": data.missing,
-            "wir_method": data.wir_method,
+            "main_method": data.main_method,
+            "unit_names": self.coordinator.unit_names,
         }
 
 

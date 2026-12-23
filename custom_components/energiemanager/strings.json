@@ -23,12 +23,14 @@
           "battery_soc": "Victron battery SOC",
           "acin_power": "Victron AC-in power (Multis, + = consumption)",
           "invert_acin_power": "Invert AC-in power",
-          "house_power": "Victron total AC consumption (Markus+HP+Wir)",
+          "house_power": "Victron total AC consumption (main + secondary + HP)",
           "spot_price": "Spot price sensor (EPEX Spot market price)",
           "pv_ac_forecast": "PV forecast AC (open-meteo, energy today)",
           "pv_dc_forecast": "PV forecast DC (open-meteo, energy today)",
           "weather": "Weather entity (temperature forecast)",
-          "outdoor_temp": "Outdoor temperature sensor"
+          "outdoor_temp": "Outdoor temperature sensor",
+          "name_main": "Name main unit (right, Victron side)",
+          "name_secondary": "Name secondary unit (left, between Z1 and Z2)"
         }
       }
     },
@@ -60,26 +62,28 @@
           "battery_soc": "Victron battery SOC",
           "acin_power": "Victron AC-in power (Multis, + = consumption)",
           "invert_acin_power": "Invert AC-in power",
-          "house_power": "Victron total AC consumption (Markus+HP+Wir)",
+          "house_power": "Victron total AC consumption (main + secondary + HP)",
           "spot_price": "Spot price sensor (EPEX Spot market price)",
           "pv_ac_forecast": "PV forecast AC (open-meteo, energy today)",
           "pv_dc_forecast": "PV forecast DC (open-meteo, energy today)",
           "weather": "Weather entity (temperature forecast)",
-          "outdoor_temp": "Outdoor temperature sensor"
+          "outdoor_temp": "Outdoor temperature sensor",
+          "name_main": "Name main unit (right, Victron side)",
+          "name_secondary": "Name secondary unit (left, between Z1 and Z2)"
         }
       }
     }
   },
   "entity": {
     "sensor": {
-      "power_load_markus": {
-        "name": "Markus power"
+      "power_load_secondary": {
+        "name": "{secondary} power"
       },
-      "power_markus_grid": {
-        "name": "Markus from grid"
+      "power_secondary_grid": {
+        "name": "{secondary} from grid"
       },
-      "power_markus_own": {
-        "name": "Markus from own power"
+      "power_secondary_own": {
+        "name": "{secondary} from own power"
       },
       "power_load_wp": {
         "name": "Heat pump power"
@@ -90,14 +94,14 @@
       "power_wp_own": {
         "name": "Heat pump from own power"
       },
-      "power_load_wir": {
-        "name": "Wir power"
+      "power_load_main": {
+        "name": "{main} power"
       },
-      "power_wir_grid": {
-        "name": "Wir from grid"
+      "power_main_grid": {
+        "name": "{main} from grid"
       },
-      "power_wir_own": {
-        "name": "Wir from own power"
+      "power_main_own": {
+        "name": "{main} from own power"
       },
       "power_grid_to_battery": {
         "name": "Battery grid charging"
@@ -120,14 +124,14 @@
       "power_inverter_losses": {
         "name": "Inverter losses"
       },
-      "energy_load_markus": {
-        "name": "Markus power energy"
+      "energy_load_secondary": {
+        "name": "{secondary} power energy"
       },
-      "energy_markus_grid": {
-        "name": "Markus from grid energy"
+      "energy_secondary_grid": {
+        "name": "{secondary} from grid energy"
       },
-      "energy_markus_own": {
-        "name": "Markus from own power energy"
+      "energy_secondary_own": {
+        "name": "{secondary} from own power energy"
       },
       "energy_load_wp": {
         "name": "Heat pump power energy"
@@ -138,14 +142,14 @@
       "energy_wp_own": {
         "name": "Heat pump from own power energy"
       },
-      "energy_load_wir": {
-        "name": "Wir power energy"
+      "energy_load_main": {
+        "name": "{main} power energy"
       },
-      "energy_wir_grid": {
-        "name": "Wir from grid energy"
+      "energy_main_grid": {
+        "name": "{main} from grid energy"
       },
-      "energy_wir_own": {
-        "name": "Wir from own power energy"
+      "energy_main_own": {
+        "name": "{main} from own power energy"
       },
       "energy_grid_to_battery": {
         "name": "Battery grid charging energy"
@@ -153,8 +157,8 @@
       "energy_inverter_losses": {
         "name": "Inverter losses energy"
       },
-      "meter_markus": {
-        "name": "Markus consumption (meter)"
+      "meter_secondary": {
+        "name": "{secondary} consumption (meter)"
       },
       "meter_wp": {
         "name": "Heat pump consumption (meter)"
@@ -170,23 +174,23 @@
           "unavailable": "Unavailable"
         }
       },
-      "cost_markus_energy": {
-        "name": "Markus energy cost"
+      "cost_secondary_energy": {
+        "name": "{secondary} energy cost"
       },
-      "cost_markus_base_fee": {
-        "name": "Markus base fee"
+      "cost_secondary_base_fee": {
+        "name": "{secondary} base fee"
       },
       "cost_wp_total": {
         "name": "Heat pump cost total"
       },
-      "cost_wp_markus": {
-        "name": "Heat pump cost Markus"
+      "cost_wp_secondary": {
+        "name": "Heat pump cost {secondary}"
       },
-      "cost_wp_me": {
-        "name": "Heat pump cost me"
+      "cost_wp_main": {
+        "name": "Heat pump cost {main}"
       },
-      "cost_markus_total": {
-        "name": "Markus total"
+      "cost_secondary_total": {
+        "name": "{secondary} total"
       },
       "cost_grid_cost": {
         "name": "Grid import cost"
@@ -197,11 +201,11 @@
       "cost_feedin_fees": {
         "name": "Feed-in fixed fees"
       },
-      "cost_net_cost_me": {
-        "name": "Net cost me"
+      "cost_net_cost_main": {
+        "name": "Net cost {main}"
       },
       "tenant_wp_share": {
-        "name": "Tenant share heat pump"
+        "name": "{secondary} share heat pump"
       },
       "sell_price": {
         "name": "Feed-in price net"
@@ -242,14 +246,14 @@
       "fc_pv_dc": {
         "name": "Forecast PV DC"
       },
-      "fc_load_markus": {
-        "name": "Forecast load Markus"
+      "fc_load_secondary": {
+        "name": "Forecast load {secondary}"
       },
       "fc_load_wp": {
         "name": "Forecast load heat pump"
       },
-      "fc_load_wir": {
-        "name": "Forecast load Wir"
+      "fc_load_main": {
+        "name": "Forecast load {main}"
       },
       "fc_load_total": {
         "name": "Forecast load total"
@@ -265,6 +269,9 @@
       },
       "fc_load_next_24h": {
         "name": "Forecast consumption 24h"
+      },
+      "fc_pv_today_remaining": {
+        "name": "Forecast PV today remaining"
       }
     },
     "number": {
@@ -275,19 +282,19 @@
         "name": "Base fee per month"
       },
       "tenant_energy_factor": {
-        "name": "Tenant factor (own power)"
+        "name": "{secondary}: own power factor (own power)"
       },
       "tenant_base_fee_share": {
-        "name": "Tenant share base fee"
+        "name": "{secondary} share base fee"
       },
       "ww_share": {
         "name": "Hot water share of heat pump"
       },
       "tenant_ww_share": {
-        "name": "Tenant share hot water"
+        "name": "{secondary} share hot water"
       },
       "tenant_heat_share": {
-        "name": "Tenant share living area (heating)"
+        "name": "{secondary} share living area (heating)"
       },
       "feedin_fee_pct": {
         "name": "Feed-in fee (% of spot)"

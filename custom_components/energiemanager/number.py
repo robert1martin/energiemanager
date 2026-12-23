@@ -43,6 +43,7 @@ class TariffNumber(RestoreNumber):
         self._attr_unique_id = f"{entry.entry_id}_param_{key}"
         self.entity_id = f"number.{DOMAIN}_{key}"
         self._attr_translation_key = key
+        self._attr_translation_placeholders = coordinator.unit_names
         self._attr_device_info = device
         self._attr_native_min_value = vmin * factor
         self._attr_native_max_value = vmax * factor

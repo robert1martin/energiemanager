@@ -136,10 +136,10 @@ def test_build_load_samples():
     keys = {"z1_import": "z1i", "z1_export": "z1e", "z2_import": "z2i", "z2_export": "z2e",
             "z3_import": "z3i", "z3_export": "z3e", "house_power": "house", "temp": "t"}
     out = build_load_samples(stats, keys, TZ)
-    assert [s.kwh for s in out["markus"]] == [1.0]  # h2 implausible (100 kWh) dropped
+    assert [s.kwh for s in out["secondary"]] == [1.0]  # h2 implausible (100 kWh) dropped
     assert out["wp"][0].kwh == 2.5 and out["wp"][0].temp == 2.0
-    assert out["wir"][0].kwh == pytest.approx(0.1)  # 3.6 - 1.0 - 2.5
-    assert out["markus"][0].start.tzinfo == TZ
+    assert out["main"][0].kwh == pytest.approx(0.1)  # 3.6 - 1.0 - 2.5
+    assert out["secondary"][0].start.tzinfo == TZ
 
 
 def test_hourly_changes():

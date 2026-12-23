@@ -1,5 +1,8 @@
 # Energiemanager – Konzept (Stand 23.12.2026, v0.2)
 
+> Hinweis: Im Code heißen die Einheiten seit v0.7 neutral `main` (= Wir) und `secondary` (= Markus);
+> die Namen sind konfigurierbar. Dieses Dokument verwendet weiterhin die konkreten Namen.
+
 Custom Integration `custom_components/energiemanager` für Home Assistant.
 Ziel: Akku (84 kWh), PV (15 kWp) und Netz finanziell optimal betreiben und die Hauskaskade
 korrekt abrechnen und darstellen.
