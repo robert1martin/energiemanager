@@ -133,6 +133,11 @@ Layout wie im Zielbild, Netzanteil blau, Eigenanteil orange. Die Karte liest die
    - Einspeisung: `p_sell = spot − 3 %·|spot|`, fix 8,93 €/Monat + Vermarktung 2–10 €/Monat (Parameter, Start 5 €)
    - Monats- und Jahreswerte über `utility_meter`-Helfer auf den Kostensensoren
 3. **Darstellung** ✔: `custom:energiemanager-flow-card` (eigenes JS, wird automatisch geladen)
-4. **Preise und Prognosen**: Preis-, PV- und Lastprognose
+4. **Preise und Prognosen** ✔ (Grundstand): 15-min-Raster, Horizont 48 h
+   - Preise: Spot aus EPEX-Attribut `data`, daraus Bezug (fix oder dynamisch: (Spot + Entgelte) × 1,19) und Einspeisung
+   - PV: open-meteo `wh_period_15m` (heute + morgen) je Anlage, Korrekturfaktor aus Ist/Prognose der letzten 14 Tage (0,5–1,5)
+   - Last je Verbraucher aus Recorder-Langzeitstatistik (56 Tage, Halbwertszeit 14 Tage), getrennt nach Werktag/Wochenende und Stunde;
+     WP zusätzlich: `+ β · max(0, 15 °C − T)`, T aus Wetterprognose (Fallback: WP-Außenfühler)
+   - Wir-Last aus Hausverbrauch (Mittelwert) − Markus − WP; unplausible Stunden (Zählerwechsel) werden verworfen
 5. **Optimierer** im Simulationsmodus
 6. **Steuerung** Victron mit Watchdog

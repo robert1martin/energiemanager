@@ -21,6 +21,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .calc import COST_KEYS
 from .const import DOMAIN
 from .coordinator import EnergyCoordinator, EnergyData
+from .forecast_sensor import FORECAST_SENSORS, ForecastSensor
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -149,6 +150,8 @@ async def async_setup_entry(
     entities.append(SellPriceSensor(coordinator, entry, device))
     entities.append(SocSensor(coordinator, entry, device))
     entities.append(StatusSensor(coordinator, entry, device))
+    if coordinator.forecaster is not None:
+        entities += [ForecastSensor(coordinator.forecaster, entry, device, d) for d in FORECAST_SENSORS]
     async_add_entities(entities)
 
 

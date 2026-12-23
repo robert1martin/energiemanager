@@ -24,7 +24,11 @@
           "acin_power": "Victron AC-in Leistung (Multis, + = Aufnahme)",
           "invert_acin_power": "AC-in Leistung invertieren",
           "house_power": "Victron AC-Verbrauch gesamt (Markus+WP+Wir)",
-          "spot_price": "Spotpreis-Sensor (EPEX Spot, Marktpreis)"
+          "spot_price": "Spotpreis-Sensor (EPEX Spot, Marktpreis)",
+          "pv_ac_forecast": "PV-Prognose AC (open-meteo, Energie heute)",
+          "pv_dc_forecast": "PV-Prognose DC (open-meteo, Energie heute)",
+          "weather": "Wetter-Entität (Temperaturprognose)",
+          "outdoor_temp": "Außentemperatur-Sensor"
         }
       }
     },
@@ -57,7 +61,11 @@
           "acin_power": "Victron AC-in Leistung (Multis, + = Aufnahme)",
           "invert_acin_power": "AC-in Leistung invertieren",
           "house_power": "Victron AC-Verbrauch gesamt (Markus+WP+Wir)",
-          "spot_price": "Spotpreis-Sensor (EPEX Spot, Marktpreis)"
+          "spot_price": "Spotpreis-Sensor (EPEX Spot, Marktpreis)",
+          "pv_ac_forecast": "PV-Prognose AC (open-meteo, Energie heute)",
+          "pv_dc_forecast": "PV-Prognose DC (open-meteo, Energie heute)",
+          "weather": "Wetter-Entität (Temperaturprognose)",
+          "outdoor_temp": "Außentemperatur-Sensor"
         }
       }
     }
@@ -218,6 +226,45 @@
       },
       "power_multi_ac": {
         "name": "MultiPlus AC Leistung"
+      },
+      "fc_price_spot": {
+        "name": "Prognose Spotpreis"
+      },
+      "fc_price_buy": {
+        "name": "Prognose Bezugspreis"
+      },
+      "fc_price_sell": {
+        "name": "Prognose Einspeisepreis"
+      },
+      "fc_pv_ac": {
+        "name": "Prognose PV AC"
+      },
+      "fc_pv_dc": {
+        "name": "Prognose PV DC"
+      },
+      "fc_load_markus": {
+        "name": "Prognose Last Markus"
+      },
+      "fc_load_wp": {
+        "name": "Prognose Last WP"
+      },
+      "fc_load_wir": {
+        "name": "Prognose Last Wir"
+      },
+      "fc_load_total": {
+        "name": "Prognose Last gesamt"
+      },
+      "fc_surplus": {
+        "name": "Prognose Überschuss"
+      },
+      "fc_pv_today": {
+        "name": "Prognose PV heute"
+      },
+      "fc_pv_tomorrow": {
+        "name": "Prognose PV morgen"
+      },
+      "fc_load_next_24h": {
+        "name": "Prognose Verbrauch 24h"
       }
     },
     "number": {
@@ -253,6 +300,14 @@
       },
       "marketing_per_kwh": {
         "name": "Vermarktungskosten pro kWh"
+      },
+      "dyn_fees_per_kwh": {
+        "name": "Dynamischer Tarif: Netzentgelte/Abgaben netto"
+      }
+    },
+    "switch": {
+      "dynamic_buy": {
+        "name": "Dynamischer Bezugstarif"
       }
     }
   }

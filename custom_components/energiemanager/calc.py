@@ -270,11 +270,25 @@ class Tariff:
     feedin_fixed_month: float = 8.93  # EUR/month fixed direct marketing fee
     marketing_month: float = 5.0  # EUR/month variable marketing costs (estimate)
     marketing_per_kwh: float = 0.0  # EUR/kWh volume based marketing costs (optional)
+    dynamic_buy: bool = False  # dynamic grid tariff instead of fixed price
+    dyn_fees_per_kwh: float = 0.17  # EUR/kWh net: grid fees, levies, electricity tax
+    vat: float = 0.19
 
     @property
     def tenant_wp_share(self) -> float:
         """Tenant share of the heat pump consumption."""
         return self.ww_share * self.tenant_ww_share + (1 - self.ww_share) * self.tenant_heat_share
+
+    def buy_price(self, spot: float | None) -> float | None:
+        """Grid import price (EUR/kWh) for a slot.
+
+        Fixed tariff, or dynamic: (spot + fees) * (1 + VAT).
+        """
+        if not self.dynamic_buy:
+            return self.price_buy
+        if spot is None:
+            return None
+        return (spot + self.dyn_fees_per_kwh) * (1 + self.vat)
 
     def sell_price(self, spot: float) -> float:
         """Feed-in price after fees (EUR/kWh).

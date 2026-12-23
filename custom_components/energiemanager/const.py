@@ -21,6 +21,10 @@ CONF_BAT_SOC = "battery_soc"
 CONF_ACIN_POWER = "acin_power"
 CONF_HOUSE_POWER = "house_power"
 CONF_SPOT_PRICE = "spot_price"
+CONF_PV_AC_FORECAST = "pv_ac_forecast"
+CONF_PV_DC_FORECAST = "pv_dc_forecast"
+CONF_WEATHER = "weather"
+CONF_OUTDOOR_TEMP = "outdoor_temp"
 CONF_INVERT_BAT = "invert_battery_power"
 CONF_INVERT_ACIN = "invert_acin_power"
 
@@ -44,7 +48,15 @@ DEFAULTS = {
     CONF_BAT_SOC: "sensor.venus_dc_batterie_ladestand",
     CONF_HOUSE_POWER: "sensor.ac_power_consumption",
     CONF_SPOT_PRICE: "sensor.epex_spot_data_market_price",
+    CONF_PV_AC_FORECAST: "sensor.energy_production_today_3",
+    CONF_PV_DC_FORECAST: "sensor.energy_production_today_4",
+    CONF_WEATHER: "weather.wetter_bermatingen",
+    CONF_OUTDOOR_TEMP: "sensor.vitocal_7470763204751123_outside_temperature",
 }
+
+# Forecast
+FORECAST_HORIZON_H = 48
+HISTORY_DAYS = 56
 
 # Tariff parameters exposed as number entities:
 # key -> (default, min, max, step, unit, display factor)
@@ -61,6 +73,7 @@ TARIFF_PARAMS: dict[str, tuple[float, float, float, float, str, float]] = {
     "feedin_fixed_month": (8.93, 0.0, 100.0, 0.01, "EUR", 1),
     "marketing_month": (5.0, 0.0, 50.0, 0.01, "EUR", 1),
     "marketing_per_kwh": (0.0, 0.0, 0.1, 0.0001, "EUR/kWh", 1),
+    "dyn_fees_per_kwh": (0.17, 0.0, 0.5, 0.0001, "EUR/kWh", 1),
 }
 
 # Timing

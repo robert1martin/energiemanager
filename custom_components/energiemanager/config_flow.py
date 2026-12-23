@@ -15,6 +15,10 @@ from .const import (
     CONF_BAT_POWER,
     CONF_BAT_SOC,
     CONF_HOUSE_POWER,
+    CONF_OUTDOOR_TEMP,
+    CONF_PV_AC_FORECAST,
+    CONF_PV_DC_FORECAST,
+    CONF_WEATHER,
     CONF_SPOT_PRICE,
     CONF_INVERT_ACIN,
     CONF_INVERT_BAT,
@@ -66,6 +70,11 @@ FIELDS: tuple[tuple[str, Any, bool], ...] = (
     (CONF_INVERT_ACIN, _BOOL, False),
     (CONF_HOUSE_POWER, _POWER, False),
     (CONF_SPOT_PRICE, _SOC, False),
+    (CONF_PV_AC_FORECAST, _SOC, False),
+    (CONF_PV_DC_FORECAST, _SOC, False),
+    (CONF_WEATHER, selector.EntitySelector(selector.EntitySelectorConfig(domain="weather")), False),
+    (CONF_OUTDOOR_TEMP, selector.EntitySelector(
+        selector.EntitySelectorConfig(domain="sensor", device_class="temperature")), False),
 )
 
 
@@ -88,6 +97,7 @@ class EnergiemanagerConfigFlow(ConfigFlow, domain=DOMAIN):
     """Handle the config flow."""
 
     VERSION = 1
+    MINOR_VERSION = 2
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Assign input entities."""

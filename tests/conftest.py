@@ -33,6 +33,8 @@ def _mock_frontend(request):
         return
     from unittest.mock import AsyncMock, MagicMock, patch
 
+    if "recorder_mock" in request.fixturenames:
+        request.getfixturevalue("recorder_mock")  # recorder must be set up before hass
     hass = request.getfixturevalue("hass")
     hass.config.components.update({"http", "frontend"})
     hass.http = MagicMock()

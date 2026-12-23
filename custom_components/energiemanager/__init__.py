@@ -14,6 +14,7 @@ from homeassistant.helpers.typing import ConfigType
 
 from .const import DOMAIN
 from .coordinator import EnergyCoordinator
+from .forecaster import Forecaster
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
@@ -21,7 +22,7 @@ CARD_FILE = "energiemanager-flow-card.js"
 CARD_URL_BASE = f"/{DOMAIN}_static"
 CARD_VERSION = "0.5.2"
 
-PLATFORMS: list[Platform] = [Platform.NUMBER, Platform.SENSOR]
+PLATFORMS: list[Platform] = [Platform.NUMBER, Platform.SWITCH, Platform.SENSOR]
 
 type EnergiemanagerConfigEntry = ConfigEntry[EnergyCoordinator]
 
@@ -38,13 +39,47 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 async def async_setup_entry(hass: HomeAssistant, entry: EnergiemanagerConfigEntry) -> bool:
     """Set up Energiemanager from a config entry."""
-    coordinator = EnergyCoordinator(hass, dict(entry.options or entry.data))
+    config = dict(entry.options or entry.data)
+    coordinator = EnergyCoordinator(hass, config)
+    coordinator.forecaster = Forecaster(hass, config, coordinator.tariff)
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-    # Start after entities restored their counters
+    # Start after entities restored their counters / parameters
     coordinator.async_start()
     entry.async_on_unload(coordinator.async_stop)
+    await coordinator.forecaster.async_start()
+    entry.async_on_unload(coordinator.forecaster.async_stop)
     entry.async_on_unload(entry.add_update_listener(_async_reload))
+    return True
+
+
+async def async_migrate_entry(hass: HomeAssistant, entry: EnergiemanagerConfigEntry) -> bool:
+    """Add defaults for inputs introduced in later versions."""
+    if entry.version == 1 and entry.minor_version < 2:
+        from .const import (  # noqa: PLC0415
+            CONF_OUTDOOR_TEMP,
+            CONF_PV_AC_FORECAST,
+            CONF_PV_DC_FORECAST,
+            CONF_SPOT_PRICE,
+            CONF_WEATHER,
+            DEFAULTS,
+        )
+
+        new_keys = (CONF_SPOT_PRICE, CONF_PV_AC_FORECAST, CONF_PV_DC_FORECAST, CONF_WEATHER, CONF_OUTDOOR_TEMP)
+
+        def add(values: dict) -> dict:
+            out = dict(values)
+            for k in new_keys:
+                if not out.get(k) and hass.states.get(DEFAULTS[k]) is not None:
+                    out[k] = DEFAULTS[k]
+            return out
+
+        hass.config_entries.async_update_entry(
+            entry,
+            data=add(entry.data),
+            options=add(entry.options) if entry.options else entry.options,
+            minor_version=2,
+        )
     return True
 
 

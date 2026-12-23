@@ -31,6 +31,23 @@ entities:             # einzelne Sensoren überschreiben
 Farben: **blau** = Netzstrom, **orange** = Eigenstrom (PV/Akku). Die Pfeile an Netz, Z2 und Z3 zeigen die Flussrichtung
 (→ Richtung Haus/Bezug, ← Richtung Netz). Ein Klick auf einen Kreis öffnet die Detailansicht des Sensors.
 
+## Prognosen (Stufe 4)
+Sensoren `sensor.energiemanager_fc_*` zeigen den Wert der aktuellen Viertelstunde. Im Attribut `forecast` steht die
+Zeitreihe für 48 h als `[{t, v}, ...]`. Diese Attribute speichert der Recorder nicht.
+
+```yaml
+type: custom:apexcharts-card
+graph_span: 48h
+span: { start: minute }
+series:
+  - entity: sensor.energiemanager_fc_pv_ac
+    data_generator: return entity.attributes.forecast.map(p => [new Date(p.t).getTime(), p.v]);
+  - entity: sensor.energiemanager_fc_load_total
+    data_generator: return entity.attributes.forecast.map(p => [new Date(p.t).getTime(), p.v]);
+```
+
+Die Lastmodelle werden beim Start und täglich um 03:07 neu aus der Recorder-Statistik gelernt.
+
 ## Monats- und Jahreswerte
 Auf die Kostensensoren (`sensor.energiemanager_cost_*`) jeweils einen Helfer **Verbrauchszähler** (utility_meter)
 mit Zyklus monatlich bzw. jährlich anlegen.

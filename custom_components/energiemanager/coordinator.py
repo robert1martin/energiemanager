@@ -59,6 +59,8 @@ from .const import (
     UPDATE_INTERVAL_S,
 )
 
+from .prices import price_to_eur_kwh  # noqa: E402
+
 _LOGGER = logging.getLogger(__name__)
 
 POWER_KEYS = (
@@ -99,19 +101,6 @@ INTEGRATED_FLOWS = (
     "grid_export",
 )
 
-# Price units -> factor to EUR/kWh
-_PRICE_FACTORS = {
-    "EUR/kWh": 1.0,
-    "€/kWh": 1.0,
-    "ct/kWh": 0.01,
-    "EUR/MWh": 0.001,
-    "€/MWh": 0.001,
-}
-
-
-def price_to_eur_kwh(value: float, unit: str | None) -> float:
-    """Convert a price to EUR/kWh (unknown unit treated as EUR/kWh)."""
-    return value * _PRICE_FACTORS.get((unit or "EUR/kWh").replace(" ", ""), 1.0)
 
 
 @dataclass
@@ -142,6 +131,7 @@ class EnergyCoordinator:
         self.meter_markus = MeterDeltaCounter()
         self.meter_wp = MeterDeltaCounter()
         self.tariff = Tariff()
+        self.forecaster: Any = None  # set in __init__.async_setup_entry
         self.costs: dict[str, float] = {}
         self._cost_ts: float | None = None
         self._cost_energy_ref: dict[str, float] = {}
@@ -326,6 +316,8 @@ class EnergyCoordinator:
         setattr(self.tariff, key, value)
         if self._unsubs:  # running: account up to now with old values, then publish
             self._recalculate()
+            if self.forecaster is not None:
+                self.forecaster.async_rebuild()
 
     def _update_costs(self, now: float, spot: float | None) -> None:
         """Accrue costs from energy counter deltas and elapsed time."""
