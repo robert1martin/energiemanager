@@ -1,0 +1,18 @@
+{
+  "domain": "energiemanager",
+  "name": "Energiemanager",
+  "codeowners": [
+    "@robert1martin"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "http",
+    "frontend"
+  ],
+  "documentation": "https://github.com/robert1martin/energiemanager",
+  "integration_type": "service",
+  "iot_class": "calculated",
+  "issue_tracker": "https://github.com/robert1martin/energiemanager/issues",
+  "requirements": [],
+  "version": "0.5.0"
+}

@@ -1,0 +1,259 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Energiemanager – Messstellen",
+        "description": "Vorzeichen: positiv = Fluss von der Netzseite nach rechts (Bezug). PV: positiv = Erzeugung.",
+        "data": {
+          "z1_power": "Z1 Netz – Leistung (+ = Bezug)",
+          "z1_import": "Z1 Netz – Zähler Bezug",
+          "z1_export": "Z1 Netz – Zähler Einspeisung",
+          "z2_power": "Z2 – Leistung (+ = Richtung WP)",
+          "z2_import": "Z2 – Zähler Bezug",
+          "z2_export": "Z2 – Zähler Einspeisung",
+          "z3_power": "Z3 – Leistung (+ = Richtung Victron)",
+          "z3_import": "Z3 – Zähler Bezug",
+          "z3_export": "Z3 – Zähler Einspeisung",
+          "pv_ac_power": "Z4 PV-AC (FoxESS) – Leistung",
+          "pv_ac_energy": "Z4 PV-AC – Gesamterzeugung",
+          "pv_dc_power": "MPPT PV-DC – Leistung",
+          "pv_dc_energy": "MPPT PV-DC – Gesamterzeugung",
+          "battery_power": "Victron Batterieleistung (+ = Laden)",
+          "invert_battery_power": "Batterieleistung invertieren",
+          "battery_soc": "Victron Batterie SOC",
+          "acin_power": "Victron AC-in Leistung (Multis, + = Aufnahme)",
+          "invert_acin_power": "AC-in Leistung invertieren",
+          "house_power": "Victron AC-Verbrauch gesamt (Markus+WP+Wir)",
+          "spot_price": "Spotpreis-Sensor (EPEX Spot, Marktpreis)"
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "Bereits eingerichtet"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Energiemanager – Messstellen",
+        "description": "Vorzeichen: positiv = Fluss von der Netzseite nach rechts (Bezug). PV: positiv = Erzeugung.",
+        "data": {
+          "z1_power": "Z1 Netz – Leistung (+ = Bezug)",
+          "z1_import": "Z1 Netz – Zähler Bezug",
+          "z1_export": "Z1 Netz – Zähler Einspeisung",
+          "z2_power": "Z2 – Leistung (+ = Richtung WP)",
+          "z2_import": "Z2 – Zähler Bezug",
+          "z2_export": "Z2 – Zähler Einspeisung",
+          "z3_power": "Z3 – Leistung (+ = Richtung Victron)",
+          "z3_import": "Z3 – Zähler Bezug",
+          "z3_export": "Z3 – Zähler Einspeisung",
+          "pv_ac_power": "Z4 PV-AC (FoxESS) – Leistung",
+          "pv_ac_energy": "Z4 PV-AC – Gesamterzeugung",
+          "pv_dc_power": "MPPT PV-DC – Leistung",
+          "pv_dc_energy": "MPPT PV-DC – Gesamterzeugung",
+          "battery_power": "Victron Batterieleistung (+ = Laden)",
+          "invert_battery_power": "Batterieleistung invertieren",
+          "battery_soc": "Victron Batterie SOC",
+          "acin_power": "Victron AC-in Leistung (Multis, + = Aufnahme)",
+          "invert_acin_power": "AC-in Leistung invertieren",
+          "house_power": "Victron AC-Verbrauch gesamt (Markus+WP+Wir)",
+          "spot_price": "Spotpreis-Sensor (EPEX Spot, Marktpreis)"
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "power_load_markus": {
+        "name": "Markus Leistung"
+      },
+      "power_markus_grid": {
+        "name": "Markus aus Netz"
+      },
+      "power_markus_own": {
+        "name": "Markus aus Eigenstrom"
+      },
+      "power_load_wp": {
+        "name": "WP Leistung"
+      },
+      "power_wp_grid": {
+        "name": "WP aus Netz"
+      },
+      "power_wp_own": {
+        "name": "WP aus Eigenstrom"
+      },
+      "power_load_wir": {
+        "name": "Wir Leistung"
+      },
+      "power_wir_grid": {
+        "name": "Wir aus Netz"
+      },
+      "power_wir_own": {
+        "name": "Wir aus Eigenstrom"
+      },
+      "power_grid_to_battery": {
+        "name": "Netzladung Akku"
+      },
+      "power_grid_import": {
+        "name": "Netzbezug"
+      },
+      "power_grid_export": {
+        "name": "Netzeinspeisung"
+      },
+      "power_pv_total": {
+        "name": "PV gesamt"
+      },
+      "power_battery_charge": {
+        "name": "Akku Laden"
+      },
+      "power_battery_discharge": {
+        "name": "Akku Entladen"
+      },
+      "power_inverter_losses": {
+        "name": "Wechselrichter Verluste"
+      },
+      "energy_load_markus": {
+        "name": "Markus Leistung Energie"
+      },
+      "energy_markus_grid": {
+        "name": "Markus aus Netz Energie"
+      },
+      "energy_markus_own": {
+        "name": "Markus aus Eigenstrom Energie"
+      },
+      "energy_load_wp": {
+        "name": "WP Leistung Energie"
+      },
+      "energy_wp_grid": {
+        "name": "WP aus Netz Energie"
+      },
+      "energy_wp_own": {
+        "name": "WP aus Eigenstrom Energie"
+      },
+      "energy_load_wir": {
+        "name": "Wir Leistung Energie"
+      },
+      "energy_wir_grid": {
+        "name": "Wir aus Netz Energie"
+      },
+      "energy_wir_own": {
+        "name": "Wir aus Eigenstrom Energie"
+      },
+      "energy_grid_to_battery": {
+        "name": "Netzladung Akku Energie"
+      },
+      "energy_inverter_losses": {
+        "name": "Wechselrichter Verluste Energie"
+      },
+      "meter_markus": {
+        "name": "Markus Verbrauch (Zähler)"
+      },
+      "meter_wp": {
+        "name": "WP Verbrauch (Zähler)"
+      },
+      "battery_soc": {
+        "name": "Akku SOC"
+      },
+      "status": {
+        "name": "Status",
+        "state": {
+          "ok": "OK",
+          "degraded": "Eingeschränkt",
+          "unavailable": "Nicht verfügbar"
+        }
+      },
+      "cost_markus_energy": {
+        "name": "Markus Stromkosten"
+      },
+      "cost_markus_base_fee": {
+        "name": "Markus Grundgebühr"
+      },
+      "cost_wp_total": {
+        "name": "WP Kosten gesamt"
+      },
+      "cost_wp_markus": {
+        "name": "WP Kosten Markus"
+      },
+      "cost_wp_me": {
+        "name": "WP Kosten ich"
+      },
+      "cost_markus_total": {
+        "name": "Markus Summe"
+      },
+      "cost_grid_cost": {
+        "name": "Netzbezug Kosten"
+      },
+      "cost_feedin_revenue": {
+        "name": "Einspeiseerlös"
+      },
+      "cost_feedin_fees": {
+        "name": "Einspeise Fixkosten"
+      },
+      "cost_net_cost_me": {
+        "name": "Netto Kosten ich"
+      },
+      "tenant_wp_share": {
+        "name": "Mieter Anteil WP"
+      },
+      "sell_price": {
+        "name": "Einspeisepreis netto"
+      },
+      "power_pv_ac": {
+        "name": "PV AC (Z4)"
+      },
+      "power_pv_dc": {
+        "name": "PV DC (MPPT)"
+      },
+      "power_z1": {
+        "name": "Z1 Leistung"
+      },
+      "power_z2": {
+        "name": "Z2 Leistung"
+      },
+      "power_z3": {
+        "name": "Z3 Leistung"
+      },
+      "power_battery": {
+        "name": "Akku Leistung"
+      },
+      "power_multi_ac": {
+        "name": "MultiPlus AC Leistung"
+      }
+    },
+    "number": {
+      "price_buy": {
+        "name": "Bezugspreis"
+      },
+      "base_fee_month": {
+        "name": "Grundgebühr pro Monat"
+      },
+      "tenant_energy_factor": {
+        "name": "Mieterstrom Faktor (Eigenstrom)"
+      },
+      "tenant_base_fee_share": {
+        "name": "Mieter Anteil Grundgebühr"
+      },
+      "ww_share": {
+        "name": "Anteil Warmwasser am WP-Verbrauch"
+      },
+      "tenant_ww_share": {
+        "name": "Mieter Anteil Warmwasser"
+      },
+      "tenant_heat_share": {
+        "name": "Mieter Anteil Wohnfläche (Heizen)"
+      },
+      "feedin_fee_pct": {
+        "name": "Einspeisung Gebühr (% vom Spot)"
+      },
+      "feedin_fixed_month": {
+        "name": "Direktvermarktung Fixkosten pro Monat"
+      },
+      "marketing_month": {
+        "name": "Vermarktungskosten pro Monat"
+      },
+      "marketing_per_kwh": {
+        "name": "Vermarktungskosten pro kWh"
+      }
+    }
+  }
+}

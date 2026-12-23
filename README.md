@@ -1,0 +1,40 @@
+# Energiemanager (Home Assistant Custom Integration)
+
+Stand v0.3.0: Datenerfassung, Abrechnung und Flow-Karte. Konzept und Stufenplan stehen in `KONZEPT.md`.
+
+## Installation
+1. `custom_components/energiemanager` nach `/config/custom_components/` kopieren.
+2. Home Assistant neu starten.
+3. Unter Einstellungen → Geräte & Dienste → Integration hinzufügen → **Energiemanager** die Messstellen prüfen. Sie sind vorbelegt.
+4. Die Parameter (Preise, Anteile) unter dem Gerät „Energiemanager“ → Konfiguration anpassen.
+
+## Flow-Karte
+Die Integration lädt die Karte automatisch. Ein Eintrag unter Dashboard-Ressourcen ist nicht nötig, nach einem Update reicht Browser-Neuladen (Strg+F5).
+
+```yaml
+type: custom:energiemanager-flow-card
+# alles optional:
+title: Energiefluss
+min_flow: 10          # W, darunter gilt eine Linie als inaktiv
+max_flow: 8000        # W, ab hier maximale Animationsgeschwindigkeit
+show_price: true
+names:
+  markus: Markus
+  wir: Wir
+colors:
+  grid: "#488fc2"
+  own: "#ff9800"
+entities:             # einzelne Sensoren überschreiben
+  soc: sensor.venus_dc_batterie_ladestand
+```
+
+Farben: **blau** = Netzstrom, **orange** = Eigenstrom (PV/Akku). Die Pfeile an Netz, Z2 und Z3 zeigen die Flussrichtung
+(→ Richtung Haus/Bezug, ← Richtung Netz). Ein Klick auf einen Kreis öffnet die Detailansicht des Sensors.
+
+## Monats- und Jahreswerte
+Auf die Kostensensoren (`sensor.energiemanager_cost_*`) jeweils einen Helfer **Verbrauchszähler** (utility_meter)
+mit Zyklus monatlich bzw. jährlich anlegen.
+
+## Entwicklung
+- Tests: `.venv_ha/Scripts/python -m pytest` (pytest-homeassistant-custom-component)
+- Kartenvorschau ohne HA: `dev/preview.html` im Browser öffnen

@@ -1,0 +1,335 @@
+"""Pure calculation logic for the Energiemanager integration.
+
+No Home Assistant imports here so the logic can be unit tested standalone.
+
+Sign convention (all powers in W):
+    p1, p2, p3  > 0  -> flow from grid side towards the right (import direction)
+                < 0  -> flow from PV/battery side towards the grid
+    p_pv_ac, p_pv_dc >= 0 -> generation
+    p_bat       > 0  -> battery charging, < 0 -> discharging (Victron convention)
+
+Topology (cascade):
+    Grid -Z1- [Markus] -Z2- [WP] -Z3- [Wir, FoxESS AC-PV, Victron(MPPT, battery)]
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, fields
+
+# Unit conversion -----------------------------------------------------------
+
+_POWER_FACTORS = {"W": 1.0, "kW": 1000.0, "MW": 1_000_000.0}
+_ENERGY_FACTORS = {"Wh": 0.001, "kWh": 1.0, "MWh": 1000.0}
+
+
+def power_to_w(value: float, unit: str | None) -> float:
+    """Convert a power value to W (unknown/missing unit is treated as W)."""
+    return value * _POWER_FACTORS.get(unit or "W", 1.0)
+
+
+def energy_to_kwh(value: float, unit: str | None) -> float:
+    """Convert an energy value to kWh (unknown/missing unit is treated as kWh)."""
+    return value * _ENERGY_FACTORS.get(unit or "kWh", 1.0)
+
+
+# Power flows ---------------------------------------------------------------
+
+
+@dataclass(slots=True)
+class Flows:
+    """Instantaneous power flows in W (all values >= 0 except residual)."""
+
+    load_markus: float
+    load_wp: float
+    load_wir: float | None
+    markus_grid: float
+    markus_own: float
+    wp_grid: float
+    wp_own: float
+    wir_grid: float | None
+    wir_own: float | None
+    grid_to_battery: float | None
+    grid_import: float
+    grid_export: float
+    pv_ac: float
+    pv_dc: float
+    pv_total: float
+    z1: float
+    z2: float
+    z3: float
+    battery: float | None
+    multi_ac: float | None
+    battery_charge: float | None
+    battery_discharge: float | None
+    inverter_losses: float | None
+
+    def as_dict(self) -> dict[str, float | None]:
+        """Return flows as dict."""
+        return {f.name: getattr(self, f.name) for f in fields(self)}
+
+
+def _split(load: float, grid_available: float) -> tuple[float, float]:
+    """Split a load into (grid, own) given grid power arriving from the left."""
+    grid = min(load, max(grid_available, 0.0))
+    return grid, load - grid
+
+
+def compute_flows(
+    p1: float,
+    p2: float,
+    p3: float,
+    p_pv_ac: float = 0.0,
+    p_pv_dc: float = 0.0,
+    p_bat: float | None = None,
+    p_acin: float | None = None,
+    p_house: float | None = None,
+) -> Flows:
+    """Compute loads and their origin (grid/own) for the cascade.
+
+    Grid energy can only arrive from the left, own energy only from the right.
+    Hence for a load between two meters the grid share is limited by the power
+    still flowing to the right at the downstream meter.
+
+    Wir load:
+    * exact, if the AC-in power of the MultiPlus units is known
+      (``p_acin`` > 0 = Multis draw power from the AC bus):
+          L_Wir = P3 + PV_AC - P_ACin
+    * from the total AC consumption of the house (Victron "AC consumption"
+      when the ESS grid meter is Z1): ``p_house`` = Markus + WP + Wir
+          L_Wir = P_house - (P1 - P3)
+    * approximation via the Victron DC balance (requires ``p_bat``):
+          L_Wir = P3 + PV_AC + PV_DC - P_bat
+      Here inverter losses and idle consumption are attributed to "Wir".
+
+    Inverter losses (incl. idle consumption) are available if ``p_bat`` and
+    one of ``p_acin``/``p_house`` are known:
+        DC balance (P3 + PV_AC + PV_DC - P_bat) - L_Wir
+    """
+    p_pv_ac = max(p_pv_ac, 0.0)
+    p_pv_dc = max(p_pv_dc, 0.0)
+
+    load_markus = max(p1 - p2, 0.0)
+    load_wp = max(p2 - p3, 0.0)
+    markus_grid, markus_own = _split(load_markus, p1)
+    wp_grid, wp_own = _split(load_wp, p2)
+
+    load_wir: float | None
+    if p_acin is not None:
+        load_wir = max(p3 + p_pv_ac - p_acin, 0.0)
+    elif p_house is not None:
+        load_wir = max(p_house - (p1 - p3), 0.0)
+    elif p_bat is not None:
+        load_wir = max(p3 + p_pv_ac + p_pv_dc - p_bat, 0.0)
+    else:
+        load_wir = None
+
+    wir_grid = wir_own = grid_to_battery = None
+    if load_wir is not None:
+        wir_grid, wir_own = _split(load_wir, p3)
+        grid_to_battery = max(p3, 0.0) - wir_grid
+
+    # AC power of the MultiPlus units (+ = Multis draw from AC bus, - = feed)
+    multi_ac: float | None = None
+    if p_acin is not None:
+        multi_ac = p_acin
+    elif load_wir is not None:
+        multi_ac = p3 + p_pv_ac - load_wir
+
+    battery_charge = battery_discharge = inverter_losses = None
+    if p_bat is not None:
+        battery_charge = max(p_bat, 0.0)
+        battery_discharge = max(-p_bat, 0.0)
+        if load_wir is not None and (p_acin is not None or p_house is not None):
+            inverter_losses = max(p3 + p_pv_ac + p_pv_dc - p_bat - load_wir, 0.0)
+
+    return Flows(
+        load_markus=load_markus,
+        load_wp=load_wp,
+        load_wir=load_wir,
+        markus_grid=markus_grid,
+        markus_own=markus_own,
+        wp_grid=wp_grid,
+        wp_own=wp_own,
+        wir_grid=wir_grid,
+        wir_own=wir_own,
+        grid_to_battery=grid_to_battery,
+        grid_import=max(p1, 0.0),
+        grid_export=max(-p1, 0.0),
+        pv_ac=p_pv_ac,
+        pv_dc=p_pv_dc,
+        pv_total=p_pv_ac + p_pv_dc,
+        z1=p1,
+        z2=p2,
+        z3=p3,
+        battery=p_bat,
+        multi_ac=multi_ac,
+        battery_charge=battery_charge,
+        battery_discharge=battery_discharge,
+        inverter_losses=inverter_losses,
+    )
+
+
+# Meter based (exact) consumption -------------------------------------------
+
+
+def meter_consumption(
+    up_import: float, up_export: float, down_import: float, down_export: float
+) -> float:
+    """Cumulative consumption (kWh) of a load between two bidirectional meters."""
+    return (up_import - up_export) - (down_import - down_export)
+
+
+class MeterDeltaCounter:
+    """Accumulate consumption of a load between two bidirectional meters.
+
+    Works on register deltas, so meter offsets do not matter. Deltas where a
+    register decreased (meter reset/replacement) or jumped implausibly are
+    skipped; the reference is re-based in that case.
+    """
+
+    def __init__(self, max_step_kwh: float = 50.0) -> None:
+        """Initialize."""
+        self.max_step_kwh = max_step_kwh
+        self.total = 0.0
+        self.initialized = False
+        self._last: tuple[float, float, float, float] | None = None
+
+    def restore(self, value_kwh: float) -> None:
+        """Restore total after restart."""
+        self.total = value_kwh + (self.total if self.initialized else 0.0)
+        self.initialized = True
+
+    def update(self, up_imp: float, up_exp: float, down_imp: float, down_exp: float) -> None:
+        """Process new register values."""
+        cur = (up_imp, up_exp, down_imp, down_exp)
+        if self._last is not None:
+            deltas = [c - l for c, l in zip(cur, self._last, strict=True)]
+            if all(0 <= d <= self.max_step_kwh for d in deltas):
+                self.total += meter_consumption(*deltas)
+        self._last = cur
+        self.initialized = True
+
+
+# Energy integration --------------------------------------------------------
+
+
+class EnergyIntegrator:
+    """Left Riemann integration of power flows into energy counters (kWh).
+
+    The power value is held until the next update. If the gap between two
+    updates exceeds ``max_gap_s`` the interval is discarded (stale data).
+    """
+
+    def __init__(self, max_gap_s: float = 120.0) -> None:
+        """Initialize."""
+        self.max_gap_s = max_gap_s
+        self.totals: dict[str, float] = {}
+        self._last_ts: float | None = None
+        self._last_values: dict[str, float] = {}
+
+    def restore(self, key: str, value_kwh: float) -> None:
+        """Restore a counter after restart (adds energy counted meanwhile)."""
+        self.totals[key] = value_kwh + self.totals.get(key, 0.0)
+
+    def reset_reference(self) -> None:
+        """Forget the last sample (e.g. inputs became unavailable)."""
+        self._last_ts = None
+        self._last_values = {}
+
+    def update(self, ts: float, values: dict[str, float | None]) -> None:
+        """Add the energy since the last sample and store the new sample."""
+        if self._last_ts is not None:
+            dt = ts - self._last_ts
+            if 0 < dt <= self.max_gap_s:
+                for key, power in self._last_values.items():
+                    self.totals[key] = self.totals.get(key, 0.0) + power * dt / 3_600_000
+        if ts >= (self._last_ts or 0):
+            self._last_ts = ts
+            self._last_values = {k: v for k, v in values.items() if v is not None}
+            for key in self._last_values:
+                self.totals.setdefault(key, 0.0)
+
+
+# Billing ---------------------------------------------------------------------
+
+SECONDS_PER_MONTH = 365.25 * 86400 / 12
+
+
+@dataclass(slots=True)
+class Tariff:
+    """Tariff and allocation parameters (all prices in EUR, shares 0..1)."""
+
+    price_buy: float = 0.2566  # EUR/kWh grid import (fixed tariff)
+    base_fee_month: float = 14.02  # EUR/month grid connection base fee
+    tenant_energy_factor: float = 0.75  # tenant price for own power = factor * price_buy
+    tenant_base_fee_share: float = 0.5  # tenant share of the base fee
+    ww_share: float = 0.40  # share of hot water in heat pump consumption
+    tenant_ww_share: float = 1 / 3  # tenant share of hot water
+    tenant_heat_share: float = 72 / 209  # tenant share of heated living area
+    feedin_fee_pct: float = 0.03  # direct marketing fee, share of the spot price
+    feedin_fixed_month: float = 8.93  # EUR/month fixed direct marketing fee
+    marketing_month: float = 5.0  # EUR/month variable marketing costs (estimate)
+    marketing_per_kwh: float = 0.0  # EUR/kWh volume based marketing costs (optional)
+
+    @property
+    def tenant_wp_share(self) -> float:
+        """Tenant share of the heat pump consumption."""
+        return self.ww_share * self.tenant_ww_share + (1 - self.ww_share) * self.tenant_heat_share
+
+    def sell_price(self, spot: float) -> float:
+        """Feed-in price after fees (EUR/kWh).
+
+        The percentage fee applies to positive remuneration only (contract:
+        "3 % der Stromverguetung"); volume based marketing costs always apply.
+        """
+        return spot - self.feedin_fee_pct * max(spot, 0.0) - self.marketing_per_kwh
+
+
+COST_KEYS = (
+    "markus_energy",
+    "markus_base_fee",
+    "wp_total",
+    "wp_markus",
+    "wp_me",
+    "markus_total",
+    "grid_cost",
+    "feedin_revenue",
+    "feedin_fees",
+    "net_cost_me",
+)
+
+
+def cost_increments(
+    energy: dict[str, float],
+    dt_s: float,
+    tariff: Tariff,
+    spot: float | None,
+) -> dict[str, float]:
+    """Cost increments (EUR) for energy deltas (kWh) and elapsed time.
+
+    ``energy`` keys used: markus_grid, markus_own, wp_grid, wp_own,
+    grid_import, grid_export. Missing keys count as 0.
+    If ``spot`` is None the feed-in revenue cannot be determined and is
+    omitted (key absent).
+    """
+    e = {k: energy.get(k, 0.0) for k in ("markus_grid", "markus_own", "wp_grid", "wp_own", "grid_import", "grid_export")}
+    t = tariff.price_buy
+    f = tariff.tenant_energy_factor
+    s = tariff.tenant_wp_share
+    months = max(dt_s, 0.0) / SECONDS_PER_MONTH
+
+    inc: dict[str, float] = {}
+    inc["markus_energy"] = e["markus_grid"] * t + e["markus_own"] * f * t
+    inc["markus_base_fee"] = tariff.base_fee_month * tariff.tenant_base_fee_share * months
+    inc["wp_total"] = e["wp_grid"] * t + e["wp_own"] * f * t
+    inc["wp_markus"] = s * inc["wp_total"]
+    inc["wp_me"] = inc["wp_total"] - inc["wp_markus"]
+    inc["markus_total"] = inc["markus_energy"] + inc["wp_markus"] + inc["markus_base_fee"]
+    inc["grid_cost"] = e["grid_import"] * t + tariff.base_fee_month * months
+    inc["feedin_fees"] = (tariff.feedin_fixed_month + tariff.marketing_month) * months
+    revenue = 0.0
+    if spot is not None:
+        revenue = e["grid_export"] * tariff.sell_price(spot)
+        inc["feedin_revenue"] = revenue
+    inc["net_cost_me"] = inc["grid_cost"] + inc["feedin_fees"] - inc["markus_total"] - revenue
+    return inc

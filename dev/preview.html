@@ -1,0 +1,99 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title>Energiemanager Flow Card – Vorschau</title>
+<style>
+  body { font-family: Roboto, Arial, sans-serif; margin: 0; padding: 16px; display: flex; gap: 16px; flex-wrap: wrap;
+         --primary-text-color: #212121; --secondary-text-color: #727272; --card-background-color: #fff; background: #f0f0f0; }
+  body.dark { --primary-text-color: #e1e1e1; --secondary-text-color: #9b9b9b; --card-background-color: #1c1c1c; background: #111; }
+  .col { width: 520px; }
+  body { max-width: 1100px; }
+  h3 { margin: 4px 0; font-size: 14px; color: var(--secondary-text-color); }
+  ha-card { display: block; background: var(--card-background-color); border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.2); }
+  ha-icon { display: inline-flex; width: var(--mdc-icon-size, 24px); height: var(--mdc-icon-size, 24px); }
+  ha-icon svg { width: 100%; height: 100%; fill: currentColor; }
+</style>
+<script>
+  // Minimal ha-icon mock with a few MDI paths
+  const MDI = {
+    "mdi:transmission-tower": "M8.28,5.45L6.5,4.55L7.76,2H16.23L17.5,4.55L15.72,5.44L15,4H9L8.28,5.45M18.62,8H14.09L13.3,5H10.7L9.91,8H5.38L4.1,10.55L5.89,11.44L6.62,10H17.38L18.1,11.45L19.89,10.56L18.62,8M17.77,22H15.7L15.46,21.1L12,15.9L8.53,21.1L8.3,22H6.23L9.12,11H11.19L10.83,12.35L12,14.1L13.16,12.35L12.81,11H14.88L17.77,22M11.4,15L10.5,13.65L9.32,18.13L11.4,15M14.68,18.12L13.5,13.64L12.6,15L14.68,18.12Z",
+    "mdi:home-lightning-bolt": "M11,13H9V8H11V13M12,2L2,12H5V20H19V12H22L12,2M13,19L11,15H13L11,11H13V9L16,15H13V19Z",
+    "mdi:heat-pump": "M6,2H18A2,2 0 0,1 20,4V20A2,2 0 0,1 18,22H6A2,2 0 0,1 4,20V4A2,2 0 0,1 6,2M12,7A5,5 0 0,0 7,12A5,5 0 0,0 12,17A5,5 0 0,0 17,12A5,5 0 0,0 12,7M12,10A2,2 0 0,1 14,12A2,2 0 0,1 12,14A2,2 0 0,1 10,12A2,2 0 0,1 12,10Z",
+    "mdi:solar-power-variant": "M3.33,16H11V13H4L3.33,16M13,16H20.67L20,13H13V16M21.11,18H13V22H22L21.11,18M2,22H11V18H2.89L2,22M11,8H13V11H11V8M15.76,7.21L17.18,5.79L19.3,7.91L17.89,9.33L15.76,7.21M4.71,7.91L6.83,5.79L8.24,7.21L6.12,9.33L4.71,7.91M3,2H6V4H3V2M18,2H21V4H18V2M16,4A4,4 0 0,1 12,8A4,4 0 0,1 8,4H16Z",
+  };
+  MDI["mdi:meter-electric"] = "M11,21H5V19H11V21M19,21H13V19H19V21M17,3H7A2,2 0 0,0 5,5V17H19V5A2,2 0 0,0 17,3M17,15H7V5H17V15M13,6L9,11H11.5L10,14L14,9H11.5L13,6Z";
+  MDI["mdi:solar-panel"] = "M4,2H20A2,2 0 0,1 22,4V14A2,2 0 0,1 20,16H15V20H18V22H13V16H11V22H6V20H9V16H4A2,2 0 0,1 2,14V4A2,2 0 0,1 4,2M4,4V8H11V4H4M4,14H11V10H4V14M20,14V10H13V14H20M20,4H13V8H20V4Z";
+  const BAT = "M16,20H8V6H16M16.67,4H15V2H9V4H7.33A1.33,1.33 0 0,0 6,5.33V20.67C6,21.4 6.6,22 7.33,22H16.67A1.33,1.33 0 0,0 18,20.67V5.33C18,4.6 17.4,4 16.67,4Z";
+  // Mimics real ha-icon: own shadow DOM, sized by --mdc-icon-size
+  customElements.define("ha-icon", class extends HTMLElement {
+    static get observedAttributes() { return ["icon"]; }
+    attributeChangedCallback() {
+      if (!this.shadowRoot) this.attachShadow({ mode: "open" });
+      this.shadowRoot.innerHTML = `<style>:host{display:inline-flex;width:var(--mdc-icon-size,24px);height:var(--mdc-icon-size,24px)}svg{width:100%;height:100%;fill:currentColor}</style><svg viewBox="0 0 24 24"><path d="${MDI[this.getAttribute("icon")] || BAT}"/></svg>`;
+    }
+  });
+  customElements.define("ha-card", class extends HTMLElement {});
+</script>
+<script src="../custom_components/energiemanager/frontend/energiemanager-flow-card.js"></script>
+</head>
+<body>
+<script>
+  const P = "sensor.energiemanager_";
+  const st = (v, unit = "W", attrs = {}) => ({ state: String(v), attributes: { unit_of_measurement: unit, ...attrs } });
+  const scenarios = {
+    "Zielbild (Nacht, Akku versorgt WP+Wir)": {
+      power_z1: 1080, power_z2: 180, power_z3: -842, power_load_markus: 900, power_markus_grid: 900, power_markus_own: 0,
+      power_load_wp: 1022, power_wp_grid: 180, power_wp_own: 842, power_load_wir: 431, power_wir_grid: 0, power_wir_own: 431,
+      power_pv_total: 0, power_pv_ac: 0, power_pv_dc: 0, power_battery: -1273, power_multi_ac: -1273, power_battery_charge: 0, power_battery_discharge: 1273,
+      power_grid_to_battery: 0, battery_soc: [4.3, "%"], sell_price: [0.0776, "EUR/kWh", { spot_price: 0.08 }],
+    },
+    "Sommer Mittag (Einspeisung + Akku laden)": {
+      power_z1: -6200, power_z2: -6900, power_z3: -8100, power_load_markus: 700, power_markus_grid: 0, power_markus_own: 700,
+      power_load_wp: 1200, power_wp_grid: 0, power_wp_own: 1200, power_load_wir: 650, power_wir_grid: 0, power_wir_own: 650,
+      power_pv_total: 13100, power_pv_ac: 8900, power_pv_dc: 4200, power_battery: 4100, power_multi_ac: -150, power_battery_charge: 4100, power_battery_discharge: 0,
+      power_grid_to_battery: 0, battery_soc: [63.5, "%"], sell_price: [-0.012, "EUR/kWh", { spot_price: -0.012 }],
+    },
+    "WP von beiden Seiten (Z2 +, Z3 -)": {
+      power_z1: 1300, power_z2: 400, power_z3: -700, power_load_markus: 900, power_markus_grid: 900, power_markus_own: 0,
+      power_load_wp: 1100, power_wp_grid: 400, power_wp_own: 700, power_load_wir: 500, power_wir_grid: 0, power_wir_own: 500,
+      power_pv_total: 900, power_pv_ac: 600, power_pv_dc: 300, power_battery: -900, power_battery_charge: 0, power_battery_discharge: 900,
+      power_multi_ac: -1200, power_grid_to_battery: 0, battery_soc: [22, "%"], sell_price: [0.0776, "EUR/kWh", { spot_price: 0.08 }],
+    },
+    "Screenshot (PV AC -> Wir, Akku, Z3)": {
+      power_z1: 600, power_z2: 300, power_z3: -87, power_load_markus: 300, power_markus_grid: 300, power_markus_own: 0,
+      power_load_wp: 387, power_wp_grid: 300, power_wp_own: 87, power_load_wir: 62, power_wir_grid: 0, power_wir_own: 62,
+      power_pv_total: 352, power_pv_ac: 265, power_pv_dc: 87, power_battery: 94, power_battery_charge: 94, power_battery_discharge: 0,
+      power_multi_ac: 116, power_grid_to_battery: 0, battery_soc: [20.1, "%"], sell_price: [0.0776, "EUR/kWh", { spot_price: 0.08 }],
+    },
+    "Screenshot 2 (Nacht, Akku -> Wir + WP)": {
+      power_z1: 135, power_z2: 33, power_z3: -771, power_load_markus: 102, power_markus_grid: 102, power_markus_own: 0,
+      power_load_wp: 804, power_wp_grid: 33, power_wp_own: 771, power_load_wir: 130, power_wir_grid: 0, power_wir_own: 130,
+      power_pv_total: 3, power_pv_ac: 0, power_pv_dc: 3, power_battery: -1030, power_battery_charge: 0, power_battery_discharge: 1030,
+      power_multi_ac: -901, power_grid_to_battery: 0, battery_soc: [19.7, "%"], sell_price: [0.1414, "EUR/kWh", { spot_price: 0.1457 }],
+    },
+    "Winter Netzladen (Arbitrage)": {
+      power_z1: 11900, power_z2: 11100, power_z3: 9600, power_load_markus: 800, power_markus_grid: 800, power_markus_own: 0,
+      power_load_wp: 1500, power_wp_grid: 1500, power_wp_own: 0, power_load_wir: 400, power_wir_grid: 400, power_wir_own: 0,
+      power_pv_total: 300, power_pv_ac: 0, power_pv_dc: 300, power_battery: 9300, power_multi_ac: 9200, power_battery_charge: 9300, power_battery_discharge: 0,
+      power_grid_to_battery: 9200, battery_soc: [37, "%"], sell_price: [0.0485, "EUR/kWh", { spot_price: 0.05 }],
+      status: ["degraded", ""],
+    },
+  };
+  const dark = location.hash === "#dark";
+  if (dark) document.body.classList.add("dark");
+  for (const [title, sc] of Object.entries(scenarios)) {
+    const states = {};
+    for (const [k, v] of Object.entries(sc)) states[P + k] = Array.isArray(v) ? st(v[0], v[1], v[2]) : st(v);
+    const col = document.createElement("div");
+    col.className = "col";
+    col.innerHTML = `<h3>${title}</h3>`;
+    const card = document.createElement("energiemanager-flow-card");
+    card.setConfig({});
+    card.hass = { states, locale: { language: "de" }, language: "de" };
+    col.appendChild(card);
+    document.body.appendChild(col);
+  }
+</script>
+</body>
+</html>

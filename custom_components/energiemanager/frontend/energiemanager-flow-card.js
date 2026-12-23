@@ -1,0 +1,577 @@
+/*
+ * Energiemanager Flow Card
+ * Cascade power flow (Netz - Z1 - Markus - Z2 - WP - Z3 - Wir/PV/Akku).
+ * Visual style inspired by power-flow-card-plus (flixlix, MIT).
+ * No build step, no external dependencies.
+ */
+
+(() => {
+"use strict";
+
+const CARD_VERSION = "0.5.0";
+const P = "sensor.energiemanager_";
+
+const DEFAULT_ENTITIES = {
+  z1: P + "power_z1",
+  z2: P + "power_z2",
+  z3: P + "power_z3",
+  markus: P + "power_load_markus",
+  markus_grid: P + "power_markus_grid",
+  markus_own: P + "power_markus_own",
+  wp: P + "power_load_wp",
+  wp_grid: P + "power_wp_grid",
+  wp_own: P + "power_wp_own",
+  wir: P + "power_load_wir",
+  wir_grid: P + "power_wir_grid",
+  wir_own: P + "power_wir_own",
+  pv: P + "power_pv_total",
+  multi_ac: P + "power_multi_ac",
+  pv_ac: P + "power_pv_ac",
+  pv_dc: P + "power_pv_dc",
+  battery: P + "power_battery",
+  battery_charge: P + "power_battery_charge",
+  battery_discharge: P + "power_battery_discharge",
+  grid_to_battery: P + "power_grid_to_battery",
+  soc: P + "battery_soc",
+  sell_price: P + "sell_price",
+};
+
+const DEFAULT_NAMES = {
+  grid: "Netz",
+  markus: "Markus",
+  z2: "Z2",
+  wp: "WP",
+  z3: "Z3",
+  wir: "Wir",
+  pv_ac: "PV AC",
+  pv_dc: "PV DC",
+  battery: "Batterie",
+};
+
+const DEFAULT_COLORS = {
+  grid: "#488fc2",
+  own: "#ff9800",
+  battery: "#f06292",
+  markus: "#a280db",
+  wp: "#9acd32",
+  wir: "#7b68ee",
+  pv: "#ff9800",
+  battery_node: "#26a69a",
+};
+
+const ICONS = {
+  grid: "mdi:transmission-tower",
+  markus: "mdi:home-lightning-bolt",
+  wp: "mdi:heat-pump",
+  wir: "mdi:home-lightning-bolt",
+  z2: "mdi:meter-electric",
+  z3: "mdi:meter-electric",
+  pv_ac: "mdi:solar-power-variant",
+  pv_dc: "mdi:solar-panel",
+  battery: "mdi:battery-charging",
+};
+
+// --- geometry (SVG viewBox units) -------------------------------------------
+const W = 520;
+const H = 320;
+const R = 34; // node radius
+const YM = 160; // middle row (bus)
+const YT = 48; // top row
+const YB = 272; // bottom row
+const X = { grid: 45, z2: 180, z3: 315, j: 395, pv_ac: 475 };
+X.markus = (X.grid + X.z2) / 2;
+X.wp = (X.z2 + X.z3) / 2;
+X.wir = X.j;
+X.battery = X.j;
+X.pv_dc = X.pv_ac;
+const BR = 26; // half width of a branch on the bus
+
+const NODES = {
+  grid: { x: X.grid, y: YM, label: "above" },
+  z2: { x: X.z2, y: YM, label: "below" },
+  z3: { x: X.z3, y: YM, label: "below" },
+  pv_ac: { x: X.pv_ac, y: YM, label: "above" },
+  markus: { x: X.markus, y: YT, label: "above" },
+  wp: { x: X.wp, y: YT, label: "above" },
+  wir: { x: X.wir, y: YT, label: "above" },
+  battery: { x: X.battery, y: YB, label: "below" },
+  pv_dc: { x: X.pv_dc, y: YB, label: "below" },
+};
+
+// --- flow paths ---------------------------------------------------------
+// Every flow is drawn as ONE continuous path from its source to its sink, so
+// the dots run through without interruption. Paths pass behind the meter
+// nodes (Z2/Z3), which hides the dot while it "passes the meter".
+const GX = X.grid + R; // grid connection point on the bus
+const PVX = X.pv_ac - R; // PV AC connection point on the bus
+const BATY = YB - R; // top of battery node
+const TOPY = YT + R; // bottom of consumer nodes
+
+// from the left (grid) to a consumer branch at x
+const fromGridUp = (x) => `M ${GX} ${YM} L ${x - BR} ${YM} Q ${x} ${YM} ${x} ${TOPY}`;
+// from the right (PV AC) to a consumer branch at x (x < PV)
+const fromPvUp = (x) => `M ${PVX} ${YM} L ${x + BR} ${YM} Q ${x} ${YM} ${x} ${TOPY}`;
+// from the battery, bending onto the bus towards the left, then up at x
+const fromBatUp = (x) =>
+  `M ${X.j} ${BATY} Q ${X.j} ${YM} ${X.j - BR} ${YM} L ${x + BR} ${YM} Q ${x} ${YM} ${x} ${TOPY}`;
+
+//  id, path, color key (grid | own)
+const FLOWS = [
+  // grid supplied
+  { id: "g_markus", d: fromGridUp(X.markus), color: "grid" },
+  { id: "g_wp", d: fromGridUp(X.wp), color: "grid" },
+  { id: "g_wir", d: fromGridUp(X.wir), color: "grid" },
+  { id: "g_bat", d: `M ${GX} ${YM} L ${X.j - BR} ${YM} Q ${X.j} ${YM} ${X.j} ${BATY}`, color: "grid" },
+  // PV AC supplied
+  { id: "pv_wir", d: fromPvUp(X.wir), color: "own" },
+  { id: "pv_bat", d: `M ${PVX} ${YM} L ${X.j + BR} ${YM} Q ${X.j} ${YM} ${X.j} ${BATY}`, color: "own" },
+  { id: "pv_wp", d: fromPvUp(X.wp), color: "own" },
+  { id: "pv_markus", d: fromPvUp(X.markus), color: "own" },
+  { id: "pv_grid", d: `M ${PVX} ${YM} L ${GX} ${YM}`, color: "own" },
+  // battery supplied
+  { id: "bat_wir", d: `M ${X.j} ${BATY} L ${X.j} ${TOPY}`, color: "own" },
+  { id: "bat_wp", d: fromBatUp(X.wp), color: "own" },
+  { id: "bat_markus", d: fromBatUp(X.markus), color: "own" },
+  { id: "bat_grid", d: `M ${X.j} ${BATY} Q ${X.j} ${YM} ${X.j - BR} ${YM} L ${GX} ${YM}`, color: "own" },
+  // DC PV into the battery node
+  { id: "dc_bat", d: `M ${X.pv_dc - R} ${YB} L ${X.battery + R} ${YB}`, color: "own" },
+];
+
+const DOT_SPACING = 150; // reference length for the animation speed (viewBox units)
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+class EnergiemanagerFlowCard extends HTMLElement {
+  static getStubConfig() {
+    return {};
+  }
+
+  setConfig(config) {
+    this._config = {
+      min_flow: 10,
+      max_flow: 8000,
+      min_duration: 1.2,
+      max_duration: 6,
+      show_price: true,
+      ...config,
+      entities: { ...DEFAULT_ENTITIES, ...(config.entities || {}) },
+      names: { ...DEFAULT_NAMES, ...(config.names || {}) },
+      colors: { ...DEFAULT_COLORS, ...(config.colors || {}) },
+    };
+    this._built = false;
+    if (this._hass) this._render();
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    this._render();
+  }
+
+  getCardSize() {
+    return 5;
+  }
+
+  getGridOptions() {
+    return { columns: 12, rows: 5, min_columns: 6 };
+  }
+
+  // --- helpers -------------------------------------------------------------
+
+  _num(key) {
+    const id = this._config.entities[key];
+    const st = id && this._hass.states[id];
+    if (!st || st.state === "unavailable" || st.state === "unknown") return null;
+    const v = parseFloat(st.state);
+    if (Number.isNaN(v)) return null;
+    const unit = st.attributes.unit_of_measurement;
+    if (unit === "kW") return v * 1000;
+    return v;
+  }
+
+  _fmtPower(w) {
+    if (w === null || w === undefined) return "–";
+    const lang = (this._hass.locale && this._hass.locale.language) || this._hass.language || "de";
+    const a = Math.abs(w);
+    if (a >= 10000) {
+      return new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }).format(a / 1000) + " kW";
+    }
+    return new Intl.NumberFormat(lang, { maximumFractionDigits: 0 }).format(a) + " W";
+  }
+
+  _fmt(v, digits, unit) {
+    const lang = (this._hass.locale && this._hass.locale.language) || "de";
+    return new Intl.NumberFormat(lang, { maximumFractionDigits: digits, minimumFractionDigits: digits }).format(v) + unit;
+  }
+
+  _moreInfo(key) {
+    const entityId = this._config.entities[key];
+    if (!entityId) return;
+    const ev = new Event("hass-more-info", { bubbles: true, composed: true });
+    ev.detail = { entityId };
+    this.dispatchEvent(ev);
+  }
+
+  // --- DOM construction ----------------------------------------------------
+
+  _build() {
+    const c = this._config.colors;
+    if (!this.shadowRoot) this.attachShadow({ mode: "open" });
+    this.shadowRoot.innerHTML = `
+      <style>
+        :host {
+          --em-grid: ${c.grid};
+          --em-own: ${c.own};
+          --em-battery: ${c.battery};
+        }
+        ha-card { padding: 12px; }
+        .title { font-size: 1.2em; padding: 0 4px 8px; }
+        .wrap {
+          position: relative;
+          width: 100%;
+          aspect-ratio: ${W} / ${H};
+          container-type: inline-size;
+          max-width: 560px;
+          margin: 0 auto;
+        }
+        svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+        path.line { fill: none; stroke-width: 1.4; transition: opacity .4s; }
+        path.line.off { opacity: 0.12; }
+        circle.dot { stroke-width: 0; }
+        .node {
+          position: absolute;
+          transform: translate(-50%, -50%);
+          width: ${(2 * R * 100) / W}%;
+          aspect-ratio: 1;
+          border-radius: 50%;
+          box-sizing: border-box;
+          border: 0.45cqw solid var(--c);
+          display: flex; flex-direction: column; align-items: center; justify-content: center;
+          text-align: center;
+          color: var(--primary-text-color);
+          background: var(--card-background-color, var(--ha-card-background, #fff));
+          cursor: pointer;
+          font-size: 2.5cqw;
+          line-height: 1.15;
+          gap: 0.2cqw;
+        }
+        .node ha-icon {
+          --mdc-icon-size: 5.2cqw;
+          display: block; width: 5.2cqw; height: 5.2cqw; flex: none;
+          color: var(--primary-text-color);
+        }
+        .node .val { white-space: nowrap; }
+        .node .sub { font-size: 2.0cqw; color: var(--secondary-text-color); white-space: nowrap; }
+        .label {
+          position: absolute; transform: translate(-50%, 0);
+          font-size: 2.6cqw; color: var(--secondary-text-color); white-space: nowrap;
+        }
+        .info {
+          position: absolute; transform: translate(-50%, -50%);
+          text-align: center; font-size: 2.3cqw; line-height: 1.3;
+          color: var(--secondary-text-color); white-space: nowrap;
+        }
+        .info b { color: var(--primary-text-color); font-weight: 500; }
+        .footer {
+          display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 16px;
+          font-size: 0.85em; color: var(--secondary-text-color); padding: 8px 4px 0;
+        }
+        .warn { color: var(--warning-color, #ffa600); }
+      </style>
+      <ha-card>
+        ${this._config.title ? `<div class="title">${this._config.title}</div>` : ""}
+        <div class="wrap">
+          <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet"></svg>
+        </div>
+        <div class="footer"></div>
+      </ha-card>`;
+
+    const svg = this.shadowRoot.querySelector("svg");
+    const wrap = this.shadowRoot.querySelector(".wrap");
+    this._flows = {};
+    for (const f of FLOWS) {
+      const path = document.createElementNS(SVG_NS, "path");
+      path.setAttribute("d", f.d);
+      path.setAttribute("id", "p_" + f.id);
+      path.setAttribute("class", "line off");
+      path.setAttribute("vector-effect", "non-scaling-stroke");
+      path.style.stroke = c[f.color];
+      svg.appendChild(path);
+      this._flows[f.id] = { cfg: f, path, dots: [], len: 0, dur: 0, active: false };
+    }
+    // dots above all lines
+    const dotLayer = document.createElementNS(SVG_NS, "g");
+    svg.appendChild(dotLayer);
+    this._dotLayer = dotLayer;
+
+    const nodeColor = {
+      grid: c.grid, z2: c.grid, z3: c.own, pv_ac: c.pv, pv_dc: c.pv,
+      markus: c.markus, wp: c.wp, wir: c.wir, battery: c.battery_node,
+    };
+    const entityFor = {
+      grid: "z1", z2: "z2", z3: "z3", pv_ac: "pv_ac", pv_dc: "pv_dc", markus: "markus",
+      wp: "wp", wir: "wir", battery: "battery",
+    };
+    this._nodes = {};
+    for (const [key, n] of Object.entries(NODES)) {
+      const el = document.createElement("div");
+      el.className = "node";
+      el.style.left = (n.x * 100) / W + "%";
+      el.style.top = (n.y * 100) / H + "%";
+      el.style.setProperty("--c", nodeColor[key]);
+      el.innerHTML =
+        (ICONS[key] ? `<ha-icon icon="${ICONS[key]}"></ha-icon>` : "") +
+        `<span class="sub top"></span><span class="val"></span><span class="sub bottom"></span>`;
+      el.addEventListener("click", () => this._moreInfo(entityFor[key]));
+      wrap.appendChild(el);
+
+      const label = document.createElement("div");
+      label.className = "label";
+      label.textContent = this._config.names[key];
+      label.style.left = (n.x * 100) / W + "%";
+      const off = R + 4;
+      if (n.label === "above") {
+        label.style.top = ((n.y - off) * 100) / H + "%";
+        label.style.transform = "translate(-50%, -100%)";
+      } else {
+        label.style.top = ((n.y + off) * 100) / H + "%";
+      }
+      wrap.appendChild(label);
+
+      this._nodes[key] = {
+        el,
+        val: el.querySelector(".val"),
+        top: el.querySelector(".sub.top"),
+        bottom: el.querySelector(".sub.bottom"),
+        icon: el.querySelector("ha-icon"),
+      };
+    }
+    const info = document.createElement("div");
+    info.className = "info";
+    info.style.left = (X.pv_ac * 100) / W + "%";
+    info.style.top = (((YM + YB) / 2) * 100) / H + "%";
+    wrap.appendChild(info);
+    this._pvInfo = info;
+
+    this._footer = this.shadowRoot.querySelector(".footer");
+    this._built = true;
+  }
+
+  // --- update --------------------------------------------------------------
+
+  _duration(w) {
+    const cfg = this._config;
+    const r = Math.min(1, Math.max(0, w / cfg.max_flow));
+    return cfg.max_duration - (cfg.max_duration - cfg.min_duration) * Math.sqrt(r);
+  }
+
+  _ensureDots(F) {
+    if (!F.len) F.len = F.path.getTotalLength() || 1;
+    // one dot per flow (like power-flow-card-plus); optional more on long paths
+    const spacing = this._config.dot_spacing;
+    const n = spacing ? Math.max(1, Math.round(F.len / spacing)) : 1;
+    if (F.dots.length === n) return;
+    const c = this._config.colors;
+    for (let i = 0; i < n; i++) {
+      const dot = document.createElementNS(SVG_NS, "circle");
+      dot.setAttribute("r", "4");
+      dot.setAttribute("class", "dot");
+      dot.style.fill = c[F.cfg.color];
+      const anim = document.createElementNS(SVG_NS, "animateMotion");
+      anim.setAttribute("repeatCount", "indefinite");
+      anim.setAttribute("calcMode", "linear");
+      const mpath = document.createElementNS(SVG_NS, "mpath");
+      mpath.setAttribute("href", "#p_" + F.cfg.id);
+      anim.appendChild(mpath);
+      dot.appendChild(anim);
+      this._dotLayer.appendChild(dot);
+      F.dots.push({ dot, anim, index: i });
+    }
+  }
+
+  _setFlow(id, value) {
+    const F = this._flows[id];
+    const active = value !== null && value !== undefined && value >= this._config.min_flow;
+    F.path.classList.toggle("off", !active);
+    if (!active) {
+      for (const d of F.dots) d.dot.style.display = "none";
+      F.active = false;
+      return;
+    }
+    this._ensureDots(F);
+    // constant dot speed along the path; faster with more power
+    const cfg = this._config;
+    const r = Math.min(1, Math.max(0, value / cfg.max_flow));
+    const perSpacing = cfg.max_duration - (cfg.max_duration - cfg.min_duration) * Math.sqrt(r);
+    const dur = (perSpacing * F.len) / DOT_SPACING;
+    const changed = !F.active || Math.abs(dur - F.dur) / (F.dur || 1) > 0.15;
+    if (changed) {
+      const n = F.dots.length;
+      for (const d of F.dots) {
+        d.anim.setAttribute("dur", dur.toFixed(2) + "s");
+        d.anim.setAttribute("begin", (-(d.index * dur) / n).toFixed(2) + "s");
+      }
+      F.dur = dur;
+    }
+    for (const d of F.dots) d.dot.style.display = "";
+    F.active = true;
+  }
+
+  _setNode(key, text, opts = {}) {
+    const n = this._nodes[key];
+    n.val.textContent = text;
+    n.val.style.color = opts.color || "";
+    n.top.textContent = opts.top || "";
+    n.top.style.display = opts.top ? "" : "none";
+    n.bottom.textContent = opts.bottom || "";
+    n.bottom.style.display = opts.bottom ? "" : "none";
+    if (opts.ring) n.el.style.setProperty("--c", opts.ring);
+    if (opts.icon && n.icon) n.icon.setAttribute("icon", opts.icon);
+  }
+
+  /*
+   * Decompose the cascade into source -> sink flows (W).
+   * Grid shares of Markus/WP/Wir and grid->battery come from the integration
+   * (identical to the billing attribution).
+   * Own power: PV AC first supplies Wir, then charges the battery; battery
+   * discharge covers the rest of Wir. Whatever remains flows left over Z3
+   * and supplies WP, then Markus, then is exported - PV before battery.
+   */
+  _decompose(v) {
+    const pos = (x) => Math.max(x || 0, 0);
+    const pv = pos(v.pv_ac);
+    const multi = v.multi_ac || 0;
+    const batOut = pos(-multi);
+    const batIn = pos(multi);
+    const wirOwn = pos(v.wir_own);
+    const gBat = Math.min(pos(v.grid_to_battery), batIn);
+
+    const f = {
+      g_markus: pos(v.markus_grid),
+      g_wp: pos(v.wp_grid),
+      g_wir: pos(v.wir_grid),
+      g_bat: gBat,
+      dc_bat: pos(v.pv_dc),
+    };
+    f.pv_wir = Math.min(pv, wirOwn);
+    f.bat_wir = Math.min(batOut, wirOwn - f.pv_wir);
+    f.pv_bat = Math.min(pv - f.pv_wir, batIn - gBat);
+    const left = { pv: pv - f.pv_wir - f.pv_bat, bat: batOut - f.bat_wir };
+    for (const [sink, need0] of [
+      ["wp", pos(v.wp_own)],
+      ["markus", pos(v.markus_own)],
+      ["grid", pos(v.grid_export)],
+    ]) {
+      let need = need0;
+      for (const src of ["pv", "bat"]) {
+        const take = Math.min(need, left[src]);
+        f[`${src}_${sink}`] = take;
+        left[src] -= take;
+        need -= take;
+      }
+    }
+    return f;
+  }
+
+  _render() {
+    if (!this._config || !this._hass) return;
+    if (!this._built) this._build();
+    const c = this._config.colors;
+    const v = (k) => this._num(k);
+
+    const z1 = v("z1"), z2 = v("z2"), z3 = v("z3");
+    const g2b = v("grid_to_battery");
+    const markus = v("markus"), wp = v("wp");
+    const flows = this._decompose({
+      pv_ac: v("pv_ac"),
+      pv_dc: v("pv_dc"),
+      multi_ac: v("multi_ac"),
+      grid_to_battery: g2b,
+      markus_grid: v("markus_grid"),
+      markus_own: v("markus_own"),
+      wp_grid: v("wp_grid"),
+      wp_own: v("wp_own"),
+      wir_grid: v("wir_grid"),
+      wir_own: v("wir_own"),
+      grid_export: z1 !== null ? Math.max(-z1, 0) : 0,
+    });
+    for (const f of FLOWS) this._setFlow(f.id, flows[f.id]);
+    const vals = { pv_ac: v("pv_ac"), pv_dc: v("pv_dc") };
+
+    const arrow = (p) => (p === null || Math.abs(p) < this._config.min_flow ? "" : p > 0 ? "→ " : "← ");
+    const dirColor = (p) => (p === null || Math.abs(p) < this._config.min_flow ? "" : p > 0 ? c.grid : c.own);
+
+    this._setNode("grid", arrow(z1) + this._fmtPower(z1), { color: dirColor(z1) });
+    this._setNode("z2", arrow(z2) + this._fmtPower(z2), { color: dirColor(z2), ring: dirColor(z2) || c.grid });
+    this._setNode("z3", arrow(z3) + this._fmtPower(z3), { color: dirColor(z3), ring: dirColor(z3) || c.own });
+
+    this._setNode("markus", this._fmtPower(markus));
+    this._setNode("wp", this._fmtPower(wp));
+    this._setNode("wir", this._fmtPower(v("wir")));
+
+    this._setNode("pv_ac", this._fmtPower(vals.pv_ac));
+    this._setNode("pv_dc", this._fmtPower(vals.pv_dc));
+    const pvTotal = v("pv");
+    const infoHtml = pvTotal === null ? "" : `PV gesamt<br><b>${this._fmtPower(pvTotal)}</b>`;
+    if (infoHtml !== this._pvInfoHtml) {
+      this._pvInfo.innerHTML = infoHtml;
+      this._pvInfoHtml = infoHtml;
+    }
+
+    const bat = v("battery");
+    const soc = v("soc");
+    let batText = this._fmtPower(bat);
+    let batColor = "";
+    if (bat !== null && Math.abs(bat) >= this._config.min_flow) {
+      batText = (bat > 0 ? "↓ " : "↑ ") + batText;
+      batColor = bat > 0 ? ((g2b || 0) > bat / 2 ? c.grid : c.own) : c.battery_node;
+    }
+    let icon = "mdi:battery";
+    if (soc !== null) {
+      const lvl = Math.min(100, Math.max(0, Math.round(soc / 10) * 10));
+      icon = lvl === 100 ? "mdi:battery" : lvl === 0 ? "mdi:battery-outline" : `mdi:battery-${lvl}`;
+    }
+    this._setNode("battery", batText, {
+      color: batColor,
+      top: soc !== null ? this._fmt(soc, 1, " %") : "",
+      icon,
+    });
+
+    // footer: prices / status
+    const parts = [];
+    if (this._config.show_price) {
+      const sp = this._hass.states[this._config.entities.sell_price];
+      if (sp && !isNaN(parseFloat(sp.state))) {
+        const sell = parseFloat(sp.state) * 100;
+        const spot = sp.attributes.spot_price;
+        parts.push(
+          `<span class="${sell < 0 ? "warn" : ""}">Einspeisung: ${this._fmt(sell, 2, " ct/kWh")}` +
+            (spot !== null && spot !== undefined ? ` (Spot ${this._fmt(spot * 100, 2, " ct")})` : "") +
+            `</span>`
+        );
+      }
+    }
+    const status = this._hass.states[P + "status"];
+    if (status && status.state !== "ok") {
+      parts.push(`<span class="warn">Status: ${status.state}</span>`);
+    }
+    const html = parts.join("");
+    if (html !== this._footerHtml) {
+      this._footer.innerHTML = html;
+      this._footer.style.display = html ? "" : "none";
+      this._footerHtml = html;
+    }
+  }
+}
+
+if (!customElements.get("energiemanager-flow-card")) {
+  customElements.define("energiemanager-flow-card", EnergiemanagerFlowCard);
+  window.customCards = window.customCards || [];
+  window.customCards.push({
+    type: "energiemanager-flow-card",
+    name: "Energiemanager Flow",
+    description: "Kaskadierter Energiefluss Netz – Markus – WP – Wir/PV/Akku",
+    preview: true,
+  });
+  console.info(`%c ENERGIEMANAGER-FLOW-CARD %c ${CARD_VERSION} `, "color:white;background:#ff9800", "color:#ff9800");
+}
+})();

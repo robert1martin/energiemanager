@@ -1,0 +1,259 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Energiemanager – meters",
+        "description": "Sign: positive = flow from grid side to the right (import). PV: positive = generation.",
+        "data": {
+          "z1_power": "Z1 grid – power (+ = import)",
+          "z1_import": "Z1 grid – import energy",
+          "z1_export": "Z1 grid – export energy",
+          "z2_power": "Z2 – power (+ = towards heat pump)",
+          "z2_import": "Z2 – import energy",
+          "z2_export": "Z2 – export energy",
+          "z3_power": "Z3 – power (+ = towards Victron)",
+          "z3_import": "Z3 – import energy",
+          "z3_export": "Z3 – export energy",
+          "pv_ac_power": "Z4 PV AC (FoxESS) – power",
+          "pv_ac_energy": "Z4 PV AC – total yield",
+          "pv_dc_power": "MPPT PV DC – power",
+          "pv_dc_energy": "MPPT PV DC – total yield",
+          "battery_power": "Victron battery power (+ = charging)",
+          "invert_battery_power": "Invert battery power",
+          "battery_soc": "Victron battery SOC",
+          "acin_power": "Victron AC-in power (Multis, + = consumption)",
+          "invert_acin_power": "Invert AC-in power",
+          "house_power": "Victron total AC consumption (Markus+HP+Wir)",
+          "spot_price": "Spot price sensor (EPEX Spot market price)"
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "Already configured"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Energiemanager – meters",
+        "description": "Sign: positive = flow from grid side to the right (import). PV: positive = generation.",
+        "data": {
+          "z1_power": "Z1 grid – power (+ = import)",
+          "z1_import": "Z1 grid – import energy",
+          "z1_export": "Z1 grid – export energy",
+          "z2_power": "Z2 – power (+ = towards heat pump)",
+          "z2_import": "Z2 – import energy",
+          "z2_export": "Z2 – export energy",
+          "z3_power": "Z3 – power (+ = towards Victron)",
+          "z3_import": "Z3 – import energy",
+          "z3_export": "Z3 – export energy",
+          "pv_ac_power": "Z4 PV AC (FoxESS) – power",
+          "pv_ac_energy": "Z4 PV AC – total yield",
+          "pv_dc_power": "MPPT PV DC – power",
+          "pv_dc_energy": "MPPT PV DC – total yield",
+          "battery_power": "Victron battery power (+ = charging)",
+          "invert_battery_power": "Invert battery power",
+          "battery_soc": "Victron battery SOC",
+          "acin_power": "Victron AC-in power (Multis, + = consumption)",
+          "invert_acin_power": "Invert AC-in power",
+          "house_power": "Victron total AC consumption (Markus+HP+Wir)",
+          "spot_price": "Spot price sensor (EPEX Spot market price)"
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "power_load_markus": {
+        "name": "Markus power"
+      },
+      "power_markus_grid": {
+        "name": "Markus from grid"
+      },
+      "power_markus_own": {
+        "name": "Markus from own power"
+      },
+      "power_load_wp": {
+        "name": "Heat pump power"
+      },
+      "power_wp_grid": {
+        "name": "Heat pump from grid"
+      },
+      "power_wp_own": {
+        "name": "Heat pump from own power"
+      },
+      "power_load_wir": {
+        "name": "Wir power"
+      },
+      "power_wir_grid": {
+        "name": "Wir from grid"
+      },
+      "power_wir_own": {
+        "name": "Wir from own power"
+      },
+      "power_grid_to_battery": {
+        "name": "Battery grid charging"
+      },
+      "power_grid_import": {
+        "name": "Grid import"
+      },
+      "power_grid_export": {
+        "name": "Grid export"
+      },
+      "power_pv_total": {
+        "name": "PV total"
+      },
+      "power_battery_charge": {
+        "name": "Battery charging"
+      },
+      "power_battery_discharge": {
+        "name": "Battery discharging"
+      },
+      "power_inverter_losses": {
+        "name": "Inverter losses"
+      },
+      "energy_load_markus": {
+        "name": "Markus power energy"
+      },
+      "energy_markus_grid": {
+        "name": "Markus from grid energy"
+      },
+      "energy_markus_own": {
+        "name": "Markus from own power energy"
+      },
+      "energy_load_wp": {
+        "name": "Heat pump power energy"
+      },
+      "energy_wp_grid": {
+        "name": "Heat pump from grid energy"
+      },
+      "energy_wp_own": {
+        "name": "Heat pump from own power energy"
+      },
+      "energy_load_wir": {
+        "name": "Wir power energy"
+      },
+      "energy_wir_grid": {
+        "name": "Wir from grid energy"
+      },
+      "energy_wir_own": {
+        "name": "Wir from own power energy"
+      },
+      "energy_grid_to_battery": {
+        "name": "Battery grid charging energy"
+      },
+      "energy_inverter_losses": {
+        "name": "Inverter losses energy"
+      },
+      "meter_markus": {
+        "name": "Markus consumption (meter)"
+      },
+      "meter_wp": {
+        "name": "Heat pump consumption (meter)"
+      },
+      "battery_soc": {
+        "name": "Battery SOC"
+      },
+      "status": {
+        "name": "Status",
+        "state": {
+          "ok": "OK",
+          "degraded": "Degraded",
+          "unavailable": "Unavailable"
+        }
+      },
+      "cost_markus_energy": {
+        "name": "Markus energy cost"
+      },
+      "cost_markus_base_fee": {
+        "name": "Markus base fee"
+      },
+      "cost_wp_total": {
+        "name": "Heat pump cost total"
+      },
+      "cost_wp_markus": {
+        "name": "Heat pump cost Markus"
+      },
+      "cost_wp_me": {
+        "name": "Heat pump cost me"
+      },
+      "cost_markus_total": {
+        "name": "Markus total"
+      },
+      "cost_grid_cost": {
+        "name": "Grid import cost"
+      },
+      "cost_feedin_revenue": {
+        "name": "Feed-in revenue"
+      },
+      "cost_feedin_fees": {
+        "name": "Feed-in fixed fees"
+      },
+      "cost_net_cost_me": {
+        "name": "Net cost me"
+      },
+      "tenant_wp_share": {
+        "name": "Tenant share heat pump"
+      },
+      "sell_price": {
+        "name": "Feed-in price net"
+      },
+      "power_pv_ac": {
+        "name": "PV AC (Z4)"
+      },
+      "power_pv_dc": {
+        "name": "PV DC (MPPT)"
+      },
+      "power_z1": {
+        "name": "Z1 power"
+      },
+      "power_z2": {
+        "name": "Z2 power"
+      },
+      "power_z3": {
+        "name": "Z3 power"
+      },
+      "power_battery": {
+        "name": "Battery power"
+      },
+      "power_multi_ac": {
+        "name": "MultiPlus AC power"
+      }
+    },
+    "number": {
+      "price_buy": {
+        "name": "Grid price"
+      },
+      "base_fee_month": {
+        "name": "Base fee per month"
+      },
+      "tenant_energy_factor": {
+        "name": "Tenant factor (own power)"
+      },
+      "tenant_base_fee_share": {
+        "name": "Tenant share base fee"
+      },
+      "ww_share": {
+        "name": "Hot water share of heat pump"
+      },
+      "tenant_ww_share": {
+        "name": "Tenant share hot water"
+      },
+      "tenant_heat_share": {
+        "name": "Tenant share living area (heating)"
+      },
+      "feedin_fee_pct": {
+        "name": "Feed-in fee (% of spot)"
+      },
+      "feedin_fixed_month": {
+        "name": "Direct marketing fixed fee per month"
+      },
+      "marketing_month": {
+        "name": "Marketing costs per month"
+      },
+      "marketing_per_kwh": {
+        "name": "Marketing costs per kWh"
+      }
+    }
+  }
+}
