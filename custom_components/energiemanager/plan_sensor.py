@@ -67,8 +67,17 @@ class PlanSensor(SensorEntity):
         value: Any = None
         cur = p.current
         if key == "arbitrage_threshold":
-            value = p.arbitrage_threshold()
+            # state: spot price (comparable to EPEX); net feed-in price as attribute
+            value = p.arbitrage_spot_threshold()
             self._attr_available = value is not None
+            if value is not None:
+                value = round(value, 5)
+                attrs = {
+                    "sell_price_threshold": round(p.arbitrage_threshold(), 5),
+                    "buy_price": p.fc.data.buy[0],
+                    "round_trip_efficiency": round(p.params.eta_charge * p.params.eta_discharge, 4),
+                    "wear_eur_per_kwh": p.params.wear_eur_per_kwh,
+                }
         else:
             self._attr_available = cur is not None
             if cur is not None:

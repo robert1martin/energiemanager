@@ -285,8 +285,10 @@ async def test_planner_simulation(hass: HomeAssistant) -> None:
     # expensive slots at the end: battery is discharged into the grid (sell 0.582)
     assert any(s["mode"] == "export" for s in plan[24:])
     assert hass.states.get("sensor.energiemanager_plan_benefit").state not in ("unknown", "unavailable")
-    thr = float(hass.states.get("sensor.energiemanager_arbitrage_threshold").state)
-    assert thr == pytest.approx((0.2566 + 0.95 * 0.0119) / 0.9025, rel=1e-3)
+    arb = hass.states.get("sensor.energiemanager_arbitrage_threshold")
+    sell_thr = (0.2566 + 0.95 * 0.0119) / 0.9025
+    assert arb.attributes["sell_price_threshold"] == pytest.approx(sell_thr, rel=1e-3)
+    assert float(arb.state) == pytest.approx(sell_thr / 0.97, rel=1e-3)  # incl. 3 % fee
 
     # parameter: no discharge power -> no export
     await hass.services.async_call("number", "set_value",

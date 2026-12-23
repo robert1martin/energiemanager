@@ -151,3 +151,8 @@ Layout wie im Zielbild, Netzanteil blau, Eigenanteil orange. Die Karte liest die
    - Negativpreise: DC-PV wird bei vollem Akku abgeregelt; AC-PV (FoxESS) nicht – Freiraum wird vorher eingeplant
    - Parameter: SOC 0–100 %, Laden 11 kW, Entladen 12 kW (Dauer), η 95 %/95 %
 6. **Steuerung** Victron mit Watchdog
+   - TODO: bestehenden Victron-Node-RED-Flow abgleichen (Umschalten „Nur Ladegerät“ bei 48 V u. a.),
+     damit keine gegenläufigen Befehle entstehen – Zuständigkeiten klar trennen bzw. Node-RED-Logik ablösen
+   - TODO: Boost beim Einspeisen – Plan rechnet konservativ mit 12 kW, Ausführung darf bis 15 kW (≈30 min,
+     temperaturabhängig) entladen, wenn der Verkaufspreis über der Schwelle liegt (Mehrerlös ohne Planänderung)
+   - Hinweis Arbitrage: realer Wirkungsgrad MP-II (Hin- und Rückweg) ggf. eher 85–88 % statt 90 % → aus Verlust-Sensor kalibrieren

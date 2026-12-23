@@ -291,6 +291,11 @@ class Tariff:
             return None
         return (spot + self.dyn_fees_per_kwh) * (1 + self.vat)
 
+    def spot_for_sell(self, sell: float) -> float:
+        """Spot price needed for a given net feed-in price (inverse of sell_price)."""
+        sell_plus = sell + self.marketing_per_kwh
+        return sell_plus / (1 - self.feedin_fee_pct) if sell_plus > 0 else sell_plus
+
     def sell_price(self, spot: float) -> float:
         """Feed-in price after fees (EUR/kWh).
 

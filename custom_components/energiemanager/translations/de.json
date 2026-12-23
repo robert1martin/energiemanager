@@ -295,7 +295,7 @@
         "name": "Plan Vorteil ggü. Standard-ESS"
       },
       "arbitrage_threshold": {
-        "name": "Arbitrage-Schwelle Verkaufspreis"
+        "name": "Arbitrage-Schwelle Spotpreis"
       }
     },
     "number": {

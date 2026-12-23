@@ -295,7 +295,7 @@
         "name": "Plan benefit vs. standard ESS"
       },
       "arbitrage_threshold": {
-        "name": "Arbitrage sell price threshold"
+        "name": "Arbitrage spot price threshold"
       }
     },
     "number": {

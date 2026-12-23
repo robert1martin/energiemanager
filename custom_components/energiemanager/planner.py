@@ -150,8 +150,13 @@ class Planner:
         return self.plan.slots[0]
 
     def arbitrage_threshold(self) -> float | None:
-        """Sell price from which grid charging at the current buy price pays off."""
+        """Net feed-in price from which grid charging at the current buy price pays off."""
         d = self.fc.data
         if not d.buy or d.buy[0] is None:
             return None
         return arbitrage_sell_threshold(d.buy[0], self.params)
+
+    def arbitrage_spot_threshold(self) -> float | None:
+        """Same threshold expressed as EPEX spot price (incl. feed-in fees)."""
+        thr = self.arbitrage_threshold()
+        return None if thr is None else self.tariff.spot_for_sell(thr)
