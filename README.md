@@ -69,6 +69,10 @@ Attribut `plan` als `[{t, mode, p, soc, grid}]`. Weitere Sensoren: `plan_power`,
 Jeder Wechsel der Betriebsart trägt eine Begründung, z. B. „Netzladen zu 20,0 ct/kWh für Verkauf/Verbrauch ab 18:00“.
 Sie steht im Attribut `reason` und im Logbuch bzw. in der Detailansicht unter „Was ist passiert“.
 
+**Ruhestrom der Multis:** wird aus `sensor.energiemanager_power_inverter_losses` gelernt (Entladephasen bzw. „Nur Ladegerät“
+ohne Akku-/PV-Aktivität). `sensor.energiemanager_idle_consumption` zeigt den verwendeten Wert, Quelle und Lernstand;
+`switch.energiemanager_use_learned_idle` schaltet zwischen gelerntem und eingestelltem Wert um.
+
 ## Monats- und Jahreswerte
 Auf die Kostensensoren (`sensor.energiemanager_cost_*`) jeweils einen Helfer **Verbrauchszähler** (utility_meter)
 mit Zyklus monatlich bzw. jährlich anlegen.

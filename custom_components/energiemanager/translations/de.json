@@ -296,6 +296,9 @@
       },
       "arbitrage_threshold": {
         "name": "Arbitrage-Schwelle Spotpreis"
+      },
+      "idle_consumption": {
+        "name": "Ruhestrom Multis (Planung)"
       }
     },
     "number": {
@@ -384,6 +387,9 @@
       },
       "allow_grid_charge": {
         "name": "Netzladen erlauben (Arbitrage)"
+      },
+      "use_learned_idle": {
+        "name": "Gelernten Ruhestrom verwenden"
       }
     }
   }

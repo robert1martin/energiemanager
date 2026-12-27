@@ -14,6 +14,7 @@ from homeassistant.const import (
     STATE_UNKNOWN,
 )
 from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.event import (
     async_call_later,
     async_track_state_change_event,
@@ -22,6 +23,7 @@ from homeassistant.helpers.event import (
 from homeassistant.util import dt as dt_util
 
 from .calc import (
+    IdleEstimator,
     EnergyIntegrator,
     Flows,
     COST_KEYS,
@@ -37,6 +39,7 @@ from .const import (
     CONF_BAT_POWER,
     CONF_BAT_SOC,
     CONF_HOUSE_POWER,
+    DOMAIN,
     CONF_NAME_MAIN,
     CONF_NAME_SECONDARY,
     CONF_SPOT_PRICE,
@@ -142,6 +145,8 @@ class EnergyCoordinator:
         self.forecaster: Any = None  # set in __init__.async_setup_entry
         self.planner: Any = None
         self.costs: dict[str, float] = {}
+        self.idle = IdleEstimator()
+        self._idle_store = Store(hass, 1, f"{DOMAIN}_idle")
         self._cost_ts: float | None = None
         self._cost_energy_ref: dict[str, float] = {}
         self._listeners: list[Callable[[], None]] = []
@@ -288,6 +293,9 @@ class EnergyCoordinator:
                 data.main_method = "dc_balance"
             fd = flows.as_dict()
             self.integrator.update(now, {k: fd[k] for k in INTEGRATED_FLOWS})
+            if flows.multi_ac is not None and flows.inverter_losses is not None and p_bat is not None:
+                if self.idle.add(now, flows.multi_ac, flows.inverter_losses, p_bat, flows.pv_dc):
+                    self._idle_learned()
 
         data.energy = dict(self.integrator.totals)
         data.meter_secondary_kwh = self._meter_update(
@@ -310,6 +318,21 @@ class EnergyCoordinator:
         if all(v is not None for v in values):
             counter.update(*values)  # type: ignore[arg-type]
         return counter.total if counter.initialized else None
+
+    # -- idle consumption learning ----------------------------------------
+
+    async def async_load_idle(self) -> None:
+        """Restore the idle estimator."""
+        self.idle.restore(await self._idle_store.async_load())
+
+    @callback
+    def _idle_learned(self) -> None:
+        self._idle_store.async_delay_save(self.idle.as_dict, 600)
+        if self.planner is not None:
+            self.planner.idle_windows = (self.idle.on["n"], self.idle.sb["n"])
+            eta = self.idle.eta_discharge
+            self.planner.idle_eta = None if eta is None else round(eta, 4)
+            self.planner.async_idle_learned(self.idle.idle_on, self.idle.idle_standby)
 
     # -- billing -----------------------------------------------------------
 

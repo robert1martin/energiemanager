@@ -29,6 +29,7 @@ async def async_setup_entry(
         entities.append(WpLearningPauseSwitch(coordinator, entry, device))
     if coordinator.planner is not None:
         entities.append(PlannerSwitch(coordinator, entry, device, "allow_grid_charge"))
+        entities.append(LearnedIdleSwitch(coordinator, entry, device))
     async_add_entities(entities)
 
 
@@ -163,3 +164,17 @@ class PlannerSwitch(SwitchEntity, RestoreEntity):
         self._attr_is_on = False
         self.planner.async_set_param(self._key, False)
         self.async_write_ha_state()
+
+
+class LearnedIdleSwitch(PlannerSwitch):
+    """Use the learned idle consumption instead of the configured values."""
+
+    def __init__(self, coordinator: EnergyCoordinator, entry: ConfigEntry, device: DeviceInfo) -> None:
+        """Initialize."""
+        self.planner = coordinator.planner
+        self._key = "use_learned_idle"
+        self._attr_unique_id = f"{entry.entry_id}_param_use_learned_idle"
+        self.entity_id = f"switch.{DOMAIN}_use_learned_idle"
+        self._attr_translation_key = "use_learned_idle"
+        self._attr_device_info = device
+        self._attr_is_on = self.planner.use_learned_idle

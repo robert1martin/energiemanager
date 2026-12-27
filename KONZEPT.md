@@ -162,4 +162,7 @@ Layout wie im Zielbild, Netzanteil blau, Eigenanteil orange. Die Karte liest die
      hängen von z1/z2 ab; Wirkungsgrade in dc_in()). Offen: die angezeigte Arbitrage-Schwelle berücksichtigt
      das noch nicht (reine Formel Bezug/η²) → Schwelle je Slot aus dem Plan ableiten (Grenzwert value_per_kwh)
      und als „effektive Schwelle“ anzeigen; Testfälle mit Haus-Last während Einspeisung ergänzen.
+   - ✔ v0.10: Ruhestrom der Multis wird aus dem Verlust-Sensor gelernt (IdleEstimator): Entladefenster à 5 min,
+     Regression Verluste = Ruhestrom + k·Leistung (Halbwertszeit 7 Tage); „Nur Ladegerät“ aus AC-Aufnahme ohne
+     Akku-/DC-PV-Aktivität. Planer nutzt gelernte Werte (Schalter), Begründung erklärt den Ruhestrom-Effekt.
    - Hinweis Arbitrage: realer Wirkungsgrad MP-II (Hin- und Rückweg) ggf. eher 85–88 % statt 90 % → aus Verlust-Sensor kalibrieren

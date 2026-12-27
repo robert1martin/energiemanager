@@ -165,7 +165,8 @@ def test_reasons():
     # scarce energy -> secondary from grid
     plan = optimize(slots(96), 5.0, P(allow_grid_charge=False), TARIFF)
     key, text = explain(plan.slots, slots(96), 0, TARIFF, P(), names, now)
-    assert key == "cover_main_wp" and "Markus wird aus dem Netz versorgt" in text
+    # battery runs empty -> reason explains the idle consumption effect
+    assert key == "cover_main_wp_idle" and "statt nur Wir" in text and "Ruhestrom" in text
     assert plan.slots[0].value_per_kwh > 0.2566 * 0.75
     # empty battery -> standby
     plan = optimize(slots(16), 0.0, P(), TARIFF)
@@ -175,3 +176,13 @@ def test_reasons():
     plan = optimize(slots(8), 0.0, P(), TARIFF)
     key, _ = explain(plan.slots, slots(8), 0, TARIFF, P(), names, now)
     assert key == "empty_on"
+
+
+def test_reason_value_when_battery_lasts():
+    """No standby ahead: the classic value reason is used."""
+    from reasons import explain
+
+    plan = optimize(slots(32), 40.0, P(allow_grid_charge=False), TARIFF)
+    key, text = explain(plan.slots, slots(32), 0, TARIFF, P(), {"main": "Wir", "secondary": "Markus"}, T0)
+    assert key in ("cover_main_wp", "cover_all", "cover_main")
+    assert "Ruhestrom" not in text

@@ -39,6 +39,12 @@ class Planner:
         self.updated: datetime | None = None
         self.error: str | None = None
         self.inverter_on = True
+        # idle consumption: configured values, learned values, switch
+        self.use_learned_idle = True
+        self.configured_idle = {"on": self.params.idle_on_w, "standby": self.params.idle_standby_w}
+        self.learned_idle: dict[str, float | None] = {"on": None, "standby": None}
+        self.idle_windows: tuple[int, int] = (0, 0)
+        self.idle_eta: float | None = None
         self._listeners: list[Callable[[], None]] = []
         self._unsub: CALLBACK_TYPE | None = None
         self._running = False
@@ -70,10 +76,49 @@ class Planner:
     @callback
     def async_set_param(self, key: str, value: Any) -> None:
         """Change a battery parameter and replan."""
+        if key in ("idle_on_w", "idle_standby_w"):
+            self.configured_idle["on" if key == "idle_on_w" else "standby"] = value
+            self._apply_idle()
+            return
+        if key == "use_learned_idle":
+            self.use_learned_idle = bool(value)
+            self._apply_idle()
+            return
         if getattr(self.params, key) == value:
             return
         setattr(self.params, key, value)
         if self._unsub is not None:
+            self.async_request()
+
+    @callback
+    def async_idle_learned(self, idle_on: float | None, idle_standby: float | None) -> None:
+        """New learned idle values from the coordinator."""
+        self.learned_idle = {"on": idle_on, "standby": idle_standby}
+        self._apply_idle()
+
+    def effective_idle(self) -> dict[str, tuple[float, str]]:
+        """Idle values used by the optimizer and their source."""
+        out = {}
+        for k in ("on", "standby"):
+            learned = self.learned_idle.get(k)
+            if self.use_learned_idle and learned is not None:
+                out[k] = (round(learned, 1), "learned")
+            else:
+                out[k] = (self.configured_idle[k], "configured")
+        return out
+
+    @callback
+    def _apply_idle(self) -> None:
+        eff = self.effective_idle()
+        on, sb = eff["on"][0], eff["standby"][0]
+        # replan only on relevant changes (learned values drift slowly)
+        changed = abs(on - self.params.idle_on_w) >= 2 or abs(sb - self.params.idle_standby_w) >= 2
+        self.params.idle_on_w, self.params.idle_standby_w = on, sb
+        if self._unsub is None:
+            return
+        for cb in list(self._listeners):  # show the new values right away
+            cb()
+        if changed:
             self.async_request()
 
     # -- planning ------------------------------------------------------------

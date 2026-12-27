@@ -12,6 +12,11 @@ TEXT = {
                      "{sec_value} ct/kWh Erlös bei {secondary})",
         "cover_main_wp": "{secondary} wird aus dem Netz versorgt: eine Akku-kWh ist {value} ct wert, bei {secondary} "
                          "bringt sie nur {sec_value} ct",
+        "cover_main_wp_idle": "{main} + WP aus dem Akku statt nur {main}: Akku wird schneller genutzt "
+                              "({hours_fast} h statt {hours_slow} h) und spart rund {idle_kwh} kWh Ruhestrom der Multis "
+                              "({idle_on} W) bis zum Wechsel auf Nur Ladegerät",
+        "cover_all_idle": "Akku versorgt das ganze Haus: schnellere Nutzung ({hours_fast} h statt {hours_slow} h) spart "
+                          "rund {idle_kwh} kWh Ruhestrom der Multis ({idle_on} W)",
         "cover_main": "Nur {main} aus dem Akku: Speicherwert {value} ct/kWh liegt über dem Erlös für WP "
                       "({wp_value} ct) und {secondary} ({sec_value} ct)",
         "idle": "Akku halten: Energie wird später gebraucht ({value} ct/kWh, {when})",
@@ -30,6 +35,11 @@ TEXT = {
                      "from {secondary})",
         "cover_main_wp": "{secondary} supplied from grid: a battery kWh is worth {value} ct, {secondary} pays only "
                          "{sec_value} ct",
+        "cover_main_wp_idle": "{main} + HP from battery instead of {main} only: battery is used faster "
+                              "({hours_fast} h instead of {hours_slow} h), saving about {idle_kwh} kWh idle consumption "
+                              "({idle_on} W) until charger-only mode",
+        "cover_all_idle": "Battery supplies the whole house: faster use ({hours_fast} h instead of {hours_slow} h) saves "
+                          "about {idle_kwh} kWh idle consumption ({idle_on} W)",
         "cover_main": "Only {main} from battery: storage value {value} ct/kWh exceeds heat pump ({wp_value} ct) and "
                       "{secondary} ({sec_value} ct)",
         "idle": "Hold battery: energy is needed later ({value} ct/kWh, {when})",
@@ -56,6 +66,44 @@ def _when(t: datetime | None, now: datetime) -> str:
     t = t.astimezone(now.tzinfo) if now.tzinfo else t
     day = "" if t.date() == now.date() else ("morgen " if (t.date() - now.date()).days == 1 else t.strftime("%d.%m. "))
     return f"{day}{t:%H:%M}"
+
+
+def _idle_effect(plan_slots: Sequence[Any], inputs: Sequence[Any], index: int, params: Any, mode: str) -> dict | None:
+    """Detect the 'use the battery faster to save idle consumption' case.
+
+    Applies when the battery runs empty within the horizon and the plan then
+    switches to charger only. Compares how long the remaining energy lasts
+    with the chosen (larger) load and with the smaller alternative.
+    """
+    s = plan_slots[index]
+    later = plan_slots[index:]
+    standby_at = next((i for i, p in enumerate(later) if p.mode == "standby"), None)
+    if standby_at is None or standby_at == 0:
+        return None
+    if any(p.mode in ("grid_charge", "export", "idle") for p in later[:standby_at]):
+        return None
+    inp = inputs[index]
+    eta = params.eta_discharge
+    idle = params.idle_on_w
+    big = inp.load_main + inp.load_wp + (inp.load_secondary if mode == "cover_all" else 0.0)
+    small = inp.load_main + (inp.load_wp if mode == "cover_all" else 0.0)
+    pv = inp.pv_ac + inp.pv_dc
+    big_dc = max(big - pv, 0.0) / eta + idle
+    small_dc = max(small - pv, 0.0) / eta + idle
+    e = s.e_start - params.battery_capacity_kwh * params.soc_min / 100
+    if small_dc <= 0 or big_dc <= small_dc or e <= 0.2:
+        return None
+    h_fast = e * 1000 / big_dc
+    h_slow = e * 1000 / small_dc
+    saved = (h_slow - h_fast) * (idle - params.idle_standby_w) / 1000
+    if saved < 0.05:
+        return None
+    return {
+        "hours_fast": f"{h_fast:.1f}".replace(".", ","),
+        "hours_slow": f"{h_slow:.1f}".replace(".", ","),
+        "idle_kwh": f"{saved:.1f}".replace(".", ","),
+        "idle_on": f"{idle:.0f}",
+    }
 
 
 def explain(
@@ -94,6 +142,11 @@ def explain(
     empty = s.e_start <= params.battery_capacity_kwh * params.soc_min / 100 + 0.5 and s.e_end <= s.e_start + 0.01
     if mode.startswith("cover") and empty:
         return "empty_on", txt["empty_on"].format(**fmt)
+    if mode in ("cover_main_wp", "cover_all"):
+        idle = _idle_effect(plan_slots, inputs, index, params, mode)
+        if idle is not None:
+            fmt.update(idle)
+            return f"{mode}_idle", txt[f"{mode}_idle"].format(**fmt)
     if mode == "grid_charge":
         nxt = next((p for p, _ in later if p.mode in ("export", "cover_all", "cover_main_wp", "cover_main")), None)
         if nxt is not None:

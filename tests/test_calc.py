@@ -183,3 +183,57 @@ def test_month_of_base_fees():
     assert inc["grid_cost"] == pytest.approx(14.02)
     assert inc["secondary_base_fee"] == pytest.approx(7.01)
     assert inc["feedin_fees"] == pytest.approx(14.93)
+
+
+def test_idle_estimator_regression():
+    """Idle and slope are recovered from discharge windows with varying power."""
+    from calc import IdleEstimator
+
+    est = IdleEstimator(window_s=300, min_windows_on=6)
+    t = 0.0
+    for i in range(40):
+        out = 300 + (i % 8) * 600  # 300 .. 4500 W
+        loss = 110 + out * (1 / 0.94 - 1)
+        for _ in range(31):  # one window of 10 s samples
+            est.add(t, -out, loss, -(out + loss), 0)
+            t += 10
+    assert est.idle_on == pytest.approx(110, abs=1)
+    assert est.eta_discharge == pytest.approx(0.94, abs=0.002)
+    assert est.idle_standby is None
+
+
+def test_idle_estimator_low_spread_and_standby():
+    """Constant low power: offset learned with assumed efficiency; standby mean."""
+    from calc import IdleEstimator
+
+    est = IdleEstimator(window_s=300, min_windows_on=6, min_windows_standby=3)
+    t = 0.0
+    for _ in range(10):
+        for _ in range(31):
+            est.add(t, -450, 90 + 450 * (1 / 0.95 - 1), -560, 0)
+            t += 10
+    assert est.idle_on == pytest.approx(90, abs=1)
+    assert est.eta_discharge is None
+    for _ in range(5):
+        for _ in range(31):
+            est.add(t, 72, 72, 0, 0)  # charger only: AC draw = idle
+            t += 10
+    assert est.idle_standby == pytest.approx(72, abs=0.5)
+    # gaps discard the window, serialisation round trip
+    est2 = IdleEstimator(window_s=300, min_windows_on=6, min_windows_standby=3)
+    est2.restore(est.as_dict())
+    assert est2.idle_on == pytest.approx(est.idle_on)
+    assert est2.idle_standby == pytest.approx(72, abs=0.5)
+
+
+def test_idle_estimator_ignores_pv_and_charging():
+    from calc import IdleEstimator
+
+    est = IdleEstimator(window_s=300, min_windows_standby=1)
+    t = 0.0
+    for _ in range(3):
+        for _ in range(31):
+            est.add(t, 100, 300, 2000, 2500)  # DC PV charging - not standby
+            t += 10
+    assert est.idle_standby is None and est.idle_on is None
+

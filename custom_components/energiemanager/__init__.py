@@ -51,10 +51,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: EnergiemanagerConfigEntr
     coordinator.planner.unit_names = coordinator.unit_names
     coordinator.planner.language = "de" if hass.config.language.startswith("de") else "en"
     entry.runtime_data = coordinator
+    await coordinator.async_load_idle()
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     # Start after entities restored their counters / parameters
     coordinator.async_start()
     entry.async_on_unload(coordinator.async_stop)
+    coordinator.planner.idle_windows = (coordinator.idle.on["n"], coordinator.idle.sb["n"])
+    coordinator.planner.async_idle_learned(coordinator.idle.idle_on, coordinator.idle.idle_standby)
     coordinator.planner.async_start()
     entry.async_on_unload(coordinator.planner.async_stop)
     await coordinator.forecaster.async_start()

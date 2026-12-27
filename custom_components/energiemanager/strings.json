@@ -296,6 +296,9 @@
       },
       "arbitrage_threshold": {
         "name": "Arbitrage spot price threshold"
+      },
+      "idle_consumption": {
+        "name": "Multis idle consumption (planning)"
       }
     },
     "number": {
@@ -384,6 +387,9 @@
       },
       "allow_grid_charge": {
         "name": "Allow grid charging (arbitrage)"
+      },
+      "use_learned_idle": {
+        "name": "Use learned idle consumption"
       }
     }
   }

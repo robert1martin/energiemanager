@@ -33,6 +33,9 @@ PLAN_SENSORS = (
                             suggested_display_precision=2),
     SensorEntityDescription(key="arbitrage_threshold", translation_key="arbitrage_threshold",
                             native_unit_of_measurement="EUR/kWh", suggested_display_precision=4),
+    SensorEntityDescription(key="idle_consumption", translation_key="idle_consumption",
+                            device_class=SensorDeviceClass.POWER, native_unit_of_measurement=UnitOfPower.WATT,
+                            state_class=SensorStateClass.MEASUREMENT, suggested_display_precision=0),
 )
 
 
@@ -66,7 +69,23 @@ class PlanSensor(SensorEntity):
         attrs: dict[str, Any] = {}
         value: Any = None
         cur = p.current
-        if key == "arbitrage_threshold":
+        if key == "idle_consumption":
+            eff = p.effective_idle()
+            value = eff["on"][0]
+            self._attr_available = True
+            attrs = {
+                "source": eff["on"][1],
+                "standby_w": eff["standby"][0],
+                "standby_source": eff["standby"][1],
+                "learned_on_w": None if p.learned_idle["on"] is None else round(p.learned_idle["on"], 1),
+                "learned_standby_w": None if p.learned_idle["standby"] is None else round(p.learned_idle["standby"], 1),
+                "configured_on_w": p.configured_idle["on"],
+                "configured_standby_w": p.configured_idle["standby"],
+                "learn_windows_on": p.idle_windows[0],
+                "learn_windows_standby": p.idle_windows[1],
+                "eta_discharge_estimate": p.idle_eta,
+            }
+        elif key == "arbitrage_threshold":
             # state: spot price (comparable to EPEX); net feed-in price as attribute
             value = p.arbitrage_spot_threshold()
             self._attr_available = value is not None

@@ -353,3 +353,166 @@ def cost_increments(
         inc["feedin_revenue"] = revenue
     inc["net_cost_main"] = inc["grid_cost"] + inc["feedin_fees"] - inc["secondary_total"] - revenue
     return inc
+
+
+# Idle consumption of the inverters -----------------------------------------
+
+
+class IdleEstimator:
+    """Learn the idle consumption of the MultiPlus units from measured losses.
+
+    Inputs per sample (W): multi_ac (+ = multis draw from AC, - = feed AC),
+    losses (DC balance minus AC load, incl. idle), p_bat (+ = charging) and
+    pv_dc. Samples are averaged over windows of ``window_s``.
+
+    * inverter on: windows with the multis feeding AC (discharging). A
+      linear model ``losses = idle_on + k * |multi_ac|`` is fitted with
+      exponential forgetting; the intercept is the idle consumption.
+      With too little spread of the output power, the slope is taken from
+      the assumed efficiency and only the offset is learned.
+    * charger only: windows without battery and DC PV activity and a small
+      AC draw - the AC draw is the idle consumption.
+    """
+
+    def __init__(
+        self,
+        window_s: float = 300.0,
+        half_life_days: float = 7.0,
+        min_windows_on: int = 12,
+        min_windows_standby: int = 6,
+        eta_default: float = 0.95,
+    ) -> None:
+        """Initialize."""
+        self.window_s = window_s
+        self.half_life_s = half_life_days * 86400
+        self.min_on = min_windows_on
+        self.min_sb = min_windows_standby
+        self.eta_default = eta_default
+        # weighted sums for the regression (on) and the mean (standby)
+        self.on = {"w": 0.0, "x": 0.0, "y": 0.0, "xx": 0.0, "xy": 0.0, "n": 0}
+        self.sb = {"w": 0.0, "y": 0.0, "n": 0}
+        self.last_learn_ts: float | None = None
+        self._win_start: float | None = None
+        self._win_last: float | None = None
+        self._acc: dict[str, float] = {}
+        self._acc_t = 0.0
+        self._max_dc = 0.0
+        self._max_bat = 0.0
+
+    # -- sampling ----------------------------------------------------------
+
+    def add(self, ts: float, multi_ac: float, losses: float, p_bat: float, pv_dc: float) -> bool:
+        """Add a sample; returns True when a window was learned."""
+        learned = False
+        if self._win_start is None:
+            self._reset(ts)
+        elif ts - self._win_start >= self.window_s:
+            learned = self._close(ts)
+            self._reset(ts)
+        if self._win_last is not None:
+            dt = ts - self._win_last
+            if 0 < dt <= 60:
+                for k, v in (("ac", multi_ac), ("loss", losses), ("bat", p_bat), ("dc", pv_dc)):
+                    self._acc[k] = self._acc.get(k, 0.0) + v * dt
+                self._acc_t += dt
+            elif dt > 60:  # data gap - discard window
+                self._reset(ts)
+        self._max_dc = max(self._max_dc, pv_dc)
+        self._max_bat = max(self._max_bat, abs(p_bat))
+        self._win_last = ts
+        return learned
+
+    def _reset(self, ts: float) -> None:
+        self._win_start = ts
+        self._win_last = ts
+        self._acc = {}
+        self._acc_t = 0.0
+        self._max_dc = 0.0
+        self._max_bat = 0.0
+
+    def _decay(self, ts: float) -> None:
+        if self.last_learn_ts is not None and ts > self.last_learn_ts:
+            f = 0.5 ** ((ts - self.last_learn_ts) / self.half_life_s)
+            for d in (self.on, self.sb):
+                for k in d:
+                    if k != "n":
+                        d[k] *= f
+        self.last_learn_ts = ts
+
+    def _close(self, ts: float) -> bool:
+        if self._acc_t < 0.8 * self.window_s:
+            return False
+        m = {k: v / self._acc_t for k, v in self._acc.items()}
+        ac, loss, bat, dc = m["ac"], m["loss"], m["bat"], m["dc"]
+        if ac <= -50 and ac >= -6000 and 0 <= loss <= 1500:
+            # inverting: output power x, losses y
+            self._decay(ts)
+            x = -ac
+            o = self.on
+            o["w"] += 1
+            o["x"] += x
+            o["y"] += loss
+            o["xx"] += x * x
+            o["xy"] += x * loss
+            o["n"] += 1
+            return True
+        if 10 <= ac <= 400 and self._max_dc < 10 and self._max_bat < 40 and abs(bat) < 25:
+            self._decay(ts)
+            s = self.sb
+            s["w"] += 1
+            s["y"] += ac
+            s["n"] += 1
+            return True
+        return False
+
+    # -- results -----------------------------------------------------------
+
+    @property
+    def idle_on(self) -> float | None:
+        """Learned idle consumption with inverter on (W) or None."""
+        o = self.on
+        if o["n"] < self.min_on or o["w"] <= 0:
+            return None
+        w = o["w"]
+        mx, my = o["x"] / w, o["y"] / w
+        var = o["xx"] / w - mx * mx
+        if var > 300.0**2:
+            k = (o["xy"] / w - mx * my) / var
+            if 0.0 <= k <= 0.25:
+                return min(max(my - k * mx, 0.0), 500.0)
+        k = 1 / self.eta_default - 1
+        return min(max(my - k * mx, 0.0), 500.0)
+
+    @property
+    def eta_discharge(self) -> float | None:
+        """Estimated discharge efficiency from the slope (info only)."""
+        o = self.on
+        if o["n"] < self.min_on or o["w"] <= 0:
+            return None
+        w = o["w"]
+        mx, my = o["x"] / w, o["y"] / w
+        var = o["xx"] / w - mx * mx
+        if var <= 300.0**2:
+            return None
+        k = (o["xy"] / w - mx * my) / var
+        return 1 / (1 + k) if 0.0 <= k <= 0.25 else None
+
+    @property
+    def idle_standby(self) -> float | None:
+        """Learned idle consumption in charger-only mode (W) or None."""
+        s = self.sb
+        if s["n"] < self.min_sb or s["w"] <= 0:
+            return None
+        return s["y"] / s["w"]
+
+    def as_dict(self) -> dict:
+        """Serialize."""
+        return {"on": self.on, "sb": self.sb, "last": self.last_learn_ts}
+
+    def restore(self, data: dict | None) -> None:
+        """Deserialize."""
+        if not data:
+            return
+        self.on.update({k: data.get("on", {}).get(k, v) for k, v in self.on.items()})
+        self.sb.update({k: data.get("sb", {}).get(k, v) for k, v in self.sb.items()})
+        self.last_learn_ts = data.get("last")

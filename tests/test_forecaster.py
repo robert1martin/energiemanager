@@ -333,3 +333,50 @@ async def test_plan_reason_in_logbook(hass: HomeAssistant) -> None:
     msg = described["energiemanager_plan_reason"](events[-1])
     assert msg["message"] == st.attributes["reason"]
     assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_idle_learning_updates_planner(hass: HomeAssistant, freezer) -> None:
+    """Measured inverter losses are learned and used by the planner."""
+    _setup_inputs(hass)
+    hass.states.async_set("sensor.bat_soc", "50", {"unit_of_measurement": "%"})
+    cfg = {**DEFAULTS, "battery_soc": "sensor.bat_soc", "battery_power": "sensor.bat_p",
+           "house_power": "sensor.house"}
+    entry = MockConfigEntry(domain=DOMAIN, data=cfg, version=1, minor_version=4)
+    entry.add_to_hass(hass)
+    with patch("custom_components.energiemanager.forecaster.Forecaster.async_refit"):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    sensor = hass.states.get("sensor.energiemanager_idle_consumption")
+    assert float(sensor.state) == 160 and sensor.attributes["source"] == "configured"
+
+    coord = entry.runtime_data
+    coord.idle.min_on = 3
+    # Night, battery discharging: Z1 import 1000, Z2 500, Z3 -900 (multis feed),
+    # house 2400 -> main load 1000; losses = DC balance - main load
+    out = 1900
+    for i in range(4 * 31):
+        load = 1000 + (i // 31) * 300  # vary output per window for the regression
+        z3 = -(out + (i // 31) * 300) + load
+        hass.states.async_set("sensor.netzzahler_grid_power", "1000", {"unit_of_measurement": "W"})
+        hass.states.async_set("sensor.z2_power_total", "500", {"unit_of_measurement": "W"})
+        hass.states.async_set("sensor.z3_power_total", str(z3 - load + load), {"unit_of_measurement": "W"})
+        multi = -(out + (i // 31) * 300)
+        loss = 95 + (-multi) * (1 / 0.95 - 1)
+        hass.states.async_set("sensor.bat_p", str(multi - loss), {"unit_of_measurement": "W"})
+        hass.states.async_set("sensor.house", str(1000 - z3 + load), {"unit_of_measurement": "W"})
+        freezer.tick(timedelta(seconds=10))
+        coord._recalculate()
+    await hass.async_block_till_done()
+    assert coord.idle.on["n"] >= 3
+    assert coord.idle.idle_on == pytest.approx(95, abs=5)
+    sensor = hass.states.get("sensor.energiemanager_idle_consumption")
+    assert sensor.attributes["source"] == "learned"
+    assert float(sensor.state) == pytest.approx(95, abs=5)
+    assert coord.planner.params.idle_on_w == pytest.approx(95, abs=5)
+
+    # switch off -> configured value again
+    await hass.services.async_call("switch", "turn_off",
+                                   {"entity_id": "switch.energiemanager_use_learned_idle"}, blocking=True)
+    assert coord.planner.params.idle_on_w == 160
+    assert hass.states.get("sensor.energiemanager_idle_consumption").attributes["source"] == "configured"
+    assert await hass.config_entries.async_unload(entry.entry_id)
