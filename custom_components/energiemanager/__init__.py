@@ -22,7 +22,7 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 CARD_FILE = "energiemanager-flow-card.js"
 CARD_URL_BASE = f"/{DOMAIN}_static"
-CARD_VERSION = "0.8.1"
+CARD_VERSION = "0.9.0"
 
 PLATFORMS: list[Platform] = [Platform.NUMBER, Platform.SWITCH, Platform.SENSOR]
 

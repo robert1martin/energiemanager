@@ -40,8 +40,9 @@ Batterie: Klick auf die obere Hälfte öffnet den SOC, Klick auf die untere Häl
 
 Farben: **blau** = Netzstrom, **orange** = Eigenstrom (PV/Akku). An Netz, Z2 und Z3 zeigt die Farbe die Richtung
 (blau = Bezug Richtung Haus, orange = Rückfluss Richtung Netz). Leistungen ab 1000 W in kW.
-PV AC speist von oben in die Leitung ein; PV DC (MPPT, vor dem Shunt gemessen) mündet oberhalb des Akkus und kann
-direkt über die Multis ins Haus fließen. Ein Klick auf einen Kreis öffnet die Detailansicht des Sensors.
+Linien verbinden wie bei power-flow-card-plus immer zwei benachbarte Kreise: zwischen den Zählern (Netz–Z2–Z3)
+eine Linie mit Farbe/Richtung aus dem Durchfluss; in jeden Verbraucher je eine Linie von beiden Nachbarn, parallel
+mit knappem Abstand. PV DC (MPPT, vor dem Shunt gemessen) mündet von oben in den Akku-Kreis (DC-Bus). Ein Klick auf einen Kreis öffnet die Detailansicht des Sensors.
 
 ## Prognosen (Stufe 4)
 Sensoren `sensor.energiemanager_fc_*` zeigen den Wert der aktuellen Viertelstunde. Im Attribut `forecast` steht die
