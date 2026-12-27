@@ -307,3 +307,29 @@ async def test_planner_simulation(hass: HomeAssistant) -> None:
     assert st.state == "unavailable"
     assert hass.states.get("sensor.energiemanager_status").attributes["planner_error"] == "no_soc"
     assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_plan_reason_in_logbook(hass: HomeAssistant) -> None:
+    """Mode changes carry a reason event whose context is used by the state."""
+    now, _ = _setup_inputs(hass)
+    hass.states.async_set("sensor.bat_soc", "50", {"unit_of_measurement": "%"})
+    events = []
+    hass.bus.async_listen("energiemanager_plan_reason", lambda e: events.append(e))
+    entry = MockConfigEntry(domain=DOMAIN, data={**DEFAULTS, "battery_soc": "sensor.bat_soc"},
+                            version=1, minor_version=4)
+    entry.add_to_hass(hass)
+    with patch("custom_components.energiemanager.forecaster.Forecaster.async_refit"):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    st = hass.states.get("sensor.energiemanager_plan_mode")
+    assert st.attributes["reason"] and st.attributes["reason_key"]
+    assert events and events[-1].data["reason"] == st.attributes["reason"]
+    assert st.context.id == events[-1].context.id
+
+    from custom_components.energiemanager.logbook import async_describe_events
+
+    described = {}
+    async_describe_events(hass, lambda d, ev, fn: described.setdefault(ev, fn))
+    msg = described["energiemanager_plan_reason"](events[-1])
+    assert msg["message"] == st.attributes["reason"]
+    assert await hass.config_entries.async_unload(entry.entry_id)

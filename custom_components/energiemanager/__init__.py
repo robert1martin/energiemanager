@@ -22,7 +22,7 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 CARD_FILE = "energiemanager-flow-card.js"
 CARD_URL_BASE = f"/{DOMAIN}_static"
-CARD_VERSION = "0.6.0"
+CARD_VERSION = "0.7.0"
 
 PLATFORMS: list[Platform] = [Platform.NUMBER, Platform.SWITCH, Platform.SENSOR]
 
@@ -48,6 +48,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: EnergiemanagerConfigEntr
     coordinator.planner = Planner(
         hass, coordinator.forecaster, coordinator.tariff, lambda: coordinator.data.soc
     )
+    coordinator.planner.unit_names = coordinator.unit_names
+    coordinator.planner.language = "de" if hass.config.language.startswith("de") else "en"
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     # Start after entities restored their counters / parameters

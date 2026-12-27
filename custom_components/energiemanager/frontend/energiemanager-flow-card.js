@@ -8,7 +8,7 @@
 (() => {
 "use strict";
 
-const CARD_VERSION = "0.6.0";
+const CARD_VERSION = "0.7.0";
 const P = "sensor.energiemanager_";
 
 const DEFAULT_ENTITIES = {
@@ -73,18 +73,18 @@ const ICONS = {
 
 // --- geometry (SVG viewBox units) -------------------------------------------
 const W = 520;
-const H = 320;
-const R = 34; // node radius
-const YM = 160; // middle row (bus)
-const YT = 48; // top row
-const YB = 272; // bottom row
-const X = { grid: 45, z2: 180, z3: 315, j: 395, pv_ac: 475 };
+const H = 340;
+const R = 40; // node radius
+const YM = 170; // middle row (bus)
+const YT = 50; // top row
+const YB = 290; // bottom row
+const X = { grid: 44, z2: 178, z3: 312, j: 392, pv_ac: 476 };
 X.secondary = (X.grid + X.z2) / 2;
 X.wp = (X.z2 + X.z3) / 2;
 X.main = X.j;
 X.battery = X.j;
 X.pv_dc = X.pv_ac;
-const BR = 26; // half width of a branch on the bus
+const BR = 14; // radius of the bend where a branch leaves the bus (short + steep)
 
 const NODES = {
   grid: { x: X.grid, y: YM, label: "above" },
@@ -107,13 +107,18 @@ const PVX = X.pv_ac - R; // PV AC connection point on the bus
 const BATY = YB - R; // top of battery node
 const TOPY = YT + R; // bottom of consumer nodes
 
+// corner from the bus (coming from side `dir`: -1 left, +1 right) into vertical
+// direction `vy` (-1 up, +1 down) at x - short, steep bend, then straight
+const corner = (x, dir, vy) => `L ${x + dir * BR} ${YM} Q ${x} ${YM} ${x} ${YM + vy * BR}`;
+const upTo = (x) => `L ${x} ${TOPY}`;
+const downTo = (x) => `L ${x} ${BATY}`;
 // from the left (grid) to a consumer branch at x
-const fromGridUp = (x) => `M ${GX} ${YM} L ${x - BR} ${YM} Q ${x} ${YM} ${x} ${TOPY}`;
+const fromGridUp = (x) => `M ${GX} ${YM} ${corner(x, -1, -1)} ${upTo(x)}`;
 // from the right (PV AC) to a consumer branch at x (x < PV)
-const fromPvUp = (x) => `M ${PVX} ${YM} L ${x + BR} ${YM} Q ${x} ${YM} ${x} ${TOPY}`;
-// from the battery, bending onto the bus towards the left, then up at x
-const fromBatUp = (x) =>
-  `M ${X.j} ${BATY} Q ${X.j} ${YM} ${X.j - BR} ${YM} L ${x + BR} ${YM} Q ${x} ${YM} ${x} ${TOPY}`;
+const fromPvUp = (x) => `M ${PVX} ${YM} ${corner(x, 1, -1)} ${upTo(x)}`;
+// from the battery up, bending onto the bus towards the left
+const batToBusLeft = `M ${X.j} ${BATY} L ${X.j} ${YM + BR} Q ${X.j} ${YM} ${X.j - BR} ${YM}`;
+const fromBatUp = (x) => `${batToBusLeft} ${corner(x, 1, -1)} ${upTo(x)}`;
 
 //  id, path, color key (grid | own)
 const FLOWS = [
@@ -121,10 +126,10 @@ const FLOWS = [
   { id: "g_secondary", d: fromGridUp(X.secondary), color: "grid" },
   { id: "g_wp", d: fromGridUp(X.wp), color: "grid" },
   { id: "g_main", d: fromGridUp(X.main), color: "grid" },
-  { id: "g_bat", d: `M ${GX} ${YM} L ${X.j - BR} ${YM} Q ${X.j} ${YM} ${X.j} ${BATY}`, color: "grid" },
+  { id: "g_bat", d: `M ${GX} ${YM} ${corner(X.j, -1, 1)} ${downTo(X.j)}`, color: "grid" },
   // PV AC supplied
   { id: "pv_main", d: fromPvUp(X.main), color: "own" },
-  { id: "pv_bat", d: `M ${PVX} ${YM} L ${X.j + BR} ${YM} Q ${X.j} ${YM} ${X.j} ${BATY}`, color: "own" },
+  { id: "pv_bat", d: `M ${PVX} ${YM} ${corner(X.j, 1, 1)} ${downTo(X.j)}`, color: "own" },
   { id: "pv_wp", d: fromPvUp(X.wp), color: "own" },
   { id: "pv_secondary", d: fromPvUp(X.secondary), color: "own" },
   { id: "pv_grid", d: `M ${PVX} ${YM} L ${GX} ${YM}`, color: "own" },
@@ -132,7 +137,7 @@ const FLOWS = [
   { id: "bat_main", d: `M ${X.j} ${BATY} L ${X.j} ${TOPY}`, color: "own" },
   { id: "bat_wp", d: fromBatUp(X.wp), color: "own" },
   { id: "bat_secondary", d: fromBatUp(X.secondary), color: "own" },
-  { id: "bat_grid", d: `M ${X.j} ${BATY} Q ${X.j} ${YM} ${X.j - BR} ${YM} L ${GX} ${YM}`, color: "own" },
+  { id: "bat_grid", d: `${batToBusLeft} L ${GX} ${YM}`, color: "own" },
   // DC PV into the battery node
   { id: "dc_bat", d: `M ${X.pv_dc - R} ${YB} L ${X.battery + R} ${YB}`, color: "own" },
 ];
@@ -141,11 +146,11 @@ const FLOWS = [
 const BASE_ROUTES = [
   `M ${GX} ${YM} L ${PVX} ${YM}`, // whole bus
   ...[X.secondary, X.wp, X.main].flatMap((x) => [
-    `M ${x - BR} ${YM} Q ${x} ${YM} ${x} ${TOPY}`,
-    `M ${x + BR} ${YM} Q ${x} ${YM} ${x} ${TOPY}`,
+    `M ${x - BR} ${YM} Q ${x} ${YM} ${x} ${YM - BR} ${upTo(x)}`,
+    `M ${x + BR} ${YM} Q ${x} ${YM} ${x} ${YM - BR}`,
   ]),
-  `M ${X.j - BR} ${YM} Q ${X.j} ${YM} ${X.j} ${BATY}`,
-  `M ${X.j + BR} ${YM} Q ${X.j} ${YM} ${X.j} ${BATY}`,
+  `M ${X.j - BR} ${YM} Q ${X.j} ${YM} ${X.j} ${YM + BR} ${downTo(X.j)}`,
+  `M ${X.j + BR} ${YM} Q ${X.j} ${YM} ${X.j} ${YM + BR}`,
   `M ${X.j} ${BATY} L ${X.j} ${TOPY}`,
   `M ${X.pv_dc - R} ${YB} L ${X.battery + R} ${YB}`,
 ];
@@ -271,17 +276,17 @@ class EnergiemanagerFlowCard extends HTMLElement {
           color: var(--primary-text-color);
           background: var(--card-background-color, var(--ha-card-background, #fff));
           cursor: pointer;
-          font-size: 2.5cqw;
+          font-size: 2.75cqw;
           line-height: 1.15;
           gap: 0.2cqw;
         }
         .node ha-icon {
-          --mdc-icon-size: 5.2cqw;
-          display: block; width: 5.2cqw; height: 5.2cqw; flex: none;
+          --mdc-icon-size: 6.2cqw;
+          display: block; width: 6.2cqw; height: 6.2cqw; flex: none;
           color: var(--primary-text-color);
         }
         .node .val { white-space: nowrap; }
-        .node .sub { font-size: 2.0cqw; color: var(--secondary-text-color); white-space: nowrap; }
+        .node .sub { font-size: 2.3cqw; color: var(--secondary-text-color); white-space: nowrap; }
         .label {
           position: absolute; transform: translate(-50%, 0);
           font-size: 2.6cqw; color: var(--secondary-text-color); white-space: nowrap;
@@ -352,9 +357,18 @@ class EnergiemanagerFlowCard extends HTMLElement {
       el.style.top = (n.y * 100) / H + "%";
       el.style.setProperty("--c", nodeColor[key]);
       el.innerHTML =
+        `<span class="sub top"></span>` +
         (ICONS[key] ? `<ha-icon icon="${ICONS[key]}"></ha-icon>` : "") +
-        `<span class="sub top"></span><span class="val"></span><span class="sub bottom"></span>`;
-      el.addEventListener("click", () => this._moreInfo(entityFor[key]));
+        `<span class="val"></span><span class="sub bottom"></span>`;
+      if (key === "battery") {
+        // upper half -> SOC entity, lower half -> battery power
+        el.addEventListener("click", (ev) => {
+          const r = el.getBoundingClientRect();
+          this._moreInfo(ev.clientY < r.top + r.height / 2 ? "soc" : "battery");
+        });
+      } else {
+        el.addEventListener("click", () => this._moreInfo(entityFor[key]));
+      }
       wrap.appendChild(el);
 
       const label = document.createElement("div");

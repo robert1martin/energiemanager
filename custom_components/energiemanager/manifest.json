@@ -2,6 +2,7 @@
   "domain": "energiemanager",
   "name": "Energiemanager",
   "after_dependencies": [
+    "logbook",
     "recorder",
     "weather"
   ],
@@ -18,5 +19,5 @@
   "iot_class": "calculated",
   "issue_tracker": "https://github.com/robert1martin/energiemanager/issues",
   "requirements": [],
-  "version": "0.8.2"
+  "version": "0.9.0"
 }

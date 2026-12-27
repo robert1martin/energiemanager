@@ -12,10 +12,10 @@ from homeassistant.components.sensor import (
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import PERCENTAGE, UnitOfPower
-from homeassistant.core import callback
+from homeassistant.core import Context, callback
 from homeassistant.helpers.device_registry import DeviceInfo
 
-from .const import DOMAIN
+from .const import DOMAIN, EVENT_PLAN_REASON
 from .optimizer import MODES
 from .planner import Planner
 
@@ -83,7 +83,11 @@ class PlanSensor(SensorEntity):
             if cur is not None:
                 if key == "plan_mode":
                     value = cur.mode
+                    reason_key, reason = p.reason()
                     attrs = {
+                        "reason": reason,
+                        "reason_key": reason_key,
+                        "value_per_kwh": cur.value_per_kwh,
                         "plan": [
                             {"t": s.start.isoformat(), "mode": s.mode, "p": s.p_ac,
                              "soc": round(s.e_end / cap * 100, 1), "grid": s.grid}
@@ -112,7 +116,19 @@ class PlanSensor(SensorEntity):
                     }
         if p.error:
             attrs["error"] = p.error
+        changed = value != self._attr_native_value
         self._attr_native_value = value
         self._attr_extra_state_attributes = attrs
-        if self.hass is not None:
-            self.async_write_ha_state()
+        if self.hass is None:
+            return
+        if key == "plan_mode" and changed and value is not None:
+            # Fire an event carrying the reason and use its context for the state
+            # change: the logbook ("Was ist passiert") then shows the reason.
+            ctx = Context()
+            self.hass.bus.async_fire(
+                EVENT_PLAN_REASON,
+                {"entity_id": self.entity_id, "mode": value, "reason": attrs.get("reason")},
+                context=ctx,
+            )
+            self.async_set_context(ctx)
+        self.async_write_ha_state()

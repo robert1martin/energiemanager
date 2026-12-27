@@ -36,6 +36,8 @@ entities:             # einzelne Sensoren überschreiben
   soc: sensor.venus_dc_batterie_ladestand
 ```
 
+Batterie: Klick auf die obere Hälfte öffnet den SOC, Klick auf die untere Hälfte die Leistung.
+
 Farben: **blau** = Netzstrom, **orange** = Eigenstrom (PV/Akku). Die Pfeile an Netz, Z2 und Z3 zeigen die Flussrichtung
 (→ Richtung Haus/Bezug, ← Richtung Netz). Ein Klick auf einen Kreis öffnet die Detailansicht des Sensors.
 
@@ -60,6 +62,9 @@ Die Lastmodelle werden beim Start und täglich um 03:07 neu aus der Recorder-Sta
 `sensor.energiemanager_plan_mode` zeigt die geplante Betriebsart der aktuellen Viertelstunde. Der ganze Fahrplan steht im
 Attribut `plan` als `[{t, mode, p, soc, grid}]`. Weitere Sensoren: `plan_power`, `plan_soc` (Verlauf im Attribut `forecast`),
 `plan_benefit` (Vorteil gegenüber Standard-ESS über den Horizont) und `arbitrage_threshold`. **Es wird noch nichts gesteuert.**
+
+Jeder Wechsel der Betriebsart trägt eine Begründung, z. B. „Netzladen zu 20,0 ct/kWh für Verkauf/Verbrauch ab 18:00“.
+Sie steht im Attribut `reason` und im Logbuch bzw. in der Detailansicht unter „Was ist passiert“.
 
 ## Monats- und Jahreswerte
 Auf die Kostensensoren (`sensor.energiemanager_cost_*`) jeweils einen Helfer **Verbrauchszähler** (utility_meter)

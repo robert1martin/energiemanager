@@ -155,4 +155,11 @@ Layout wie im Zielbild, Netzanteil blau, Eigenanteil orange. Die Karte liest die
      damit keine gegenläufigen Befehle entstehen – Zuständigkeiten klar trennen bzw. Node-RED-Logik ablösen
    - TODO: Boost beim Einspeisen – Plan rechnet konservativ mit 12 kW, Ausführung darf bis 15 kW (≈30 min,
      temperaturabhängig) entladen, wenn der Verkaufspreis über der Schwelle liegt (Mehrerlös ohne Planänderung)
+   - TODO: Optimiertes Netzladen / Einspeisen – Bewertung prüfen und transparent machen:
+     Einspeisen bedeutet, dass das ganze Haus (Markus, WP) im selben Slot auf Netzstrom läuft. Ladeverluste
+     und die entgangene Preisreduktion für Markus/WP (75 %) müssen in die Schwelle eingehen.
+     Stand v0.9: Die Slot-Bilanz im Optimierer enthält beides bereits (economics(): Zahlungen der Nebeneinheit
+     hängen von z1/z2 ab; Wirkungsgrade in dc_in()). Offen: die angezeigte Arbitrage-Schwelle berücksichtigt
+     das noch nicht (reine Formel Bezug/η²) → Schwelle je Slot aus dem Plan ableiten (Grenzwert value_per_kwh)
+     und als „effektive Schwelle“ anzeigen; Testfälle mit Haus-Last während Einspeisung ergänzen.
    - Hinweis Arbitrage: realer Wirkungsgrad MP-II (Hin- und Rückweg) ggf. eher 85–88 % statt 90 % → aus Verlust-Sensor kalibrieren

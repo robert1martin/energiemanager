@@ -144,3 +144,34 @@ def test_benefit_vs_baseline_non_negative():
     assert plan.benefit >= -0.01
     assert len(plan.slots) == 96
     assert all(0 <= s.e_end <= 84.0 + 1e-6 for s in plan.slots)
+
+
+def test_reasons():
+    """Every mode gets a readable reason; shadow price is reported."""
+    from reasons import explain
+
+    names = {"main": "Wir", "secondary": "Markus"}
+    now = T0
+    # arbitrage scenario -> grid_charge + export reasons
+    ss = slots(32, load_main=0, load_wp=0, load_secondary=0)
+    for i, s in enumerate(ss):
+        s.buy, s.sell = (0.20, 0.0) if i < 8 else ((0.70, 0.60) if i >= 24 else (0.30, 0.10))
+    plan = optimize(ss, 0.0, P(), TARIFF)
+    key, text = explain(plan.slots, ss, 0, TARIFF, P(), names, now)
+    assert key == "grid_charge" and "Netzladen zu 20,0 ct/kWh" in text and "06:00" in text
+    idx = next(i for i, s in enumerate(plan.slots) if s.mode == "export")
+    key, text = explain(plan.slots, ss, idx, TARIFF, P(), names, now)
+    assert key == "export" and "60,0 ct/kWh" in text
+    # scarce energy -> secondary from grid
+    plan = optimize(slots(96), 5.0, P(allow_grid_charge=False), TARIFF)
+    key, text = explain(plan.slots, slots(96), 0, TARIFF, P(), names, now)
+    assert key == "cover_main_wp" and "Markus wird aus dem Netz versorgt" in text
+    assert plan.slots[0].value_per_kwh > 0.2566 * 0.75
+    # empty battery -> standby
+    plan = optimize(slots(16), 0.0, P(), TARIFF)
+    key, text = explain(plan.slots, slots(16), 0, TARIFF, P(), names, now, "en")
+    assert key == "standby_empty" and "80 W" in text
+    # short horizon: switching not worth it -> stays on, reason says battery empty
+    plan = optimize(slots(8), 0.0, P(), TARIFF)
+    key, _ = explain(plan.slots, slots(8), 0, TARIFF, P(), names, now)
+    assert key == "empty_on"

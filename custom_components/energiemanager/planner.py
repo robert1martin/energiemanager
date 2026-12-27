@@ -15,6 +15,7 @@ from .calc import Tariff
 from .forecast import SLOT
 from .forecaster import Forecaster
 from .optimizer import BatteryParams, Plan, SlotInput, arbitrage_sell_threshold, optimize
+from .reasons import TEXT, explain
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -32,6 +33,9 @@ class Planner:
         self.params = BatteryParams()
         self._soc_fn = soc_fn
         self.plan: Plan | None = None
+        self.inputs: list[SlotInput] = []
+        self.unit_names: dict[str, str] = {}
+        self.language = "de"
         self.updated: datetime | None = None
         self.error: str | None = None
         self.inverter_on = True
@@ -117,6 +121,7 @@ class Planner:
 
     async def _async_plan_once(self) -> None:
         inputs = self.build_inputs()
+        self.inputs = inputs
         soc = self._soc_fn()
         if not inputs:
             self.plan, self.error = None, "no_prices"
@@ -148,6 +153,20 @@ class Planner:
             if s.start <= now < s.start + SLOT:
                 return s
         return self.plan.slots[0]
+
+    def reason(self) -> tuple[str, str]:
+        """Reason key and text for the current slot."""
+        if not self.plan or not self.plan.slots:
+            txt = TEXT.get(self.language, TEXT["de"])["no_plan"].format(error=self.error or "-")
+            return "no_plan", txt
+        now = dt_util.now()
+        idx = 0
+        for i, s in enumerate(self.plan.slots):
+            if s.start <= now < s.start + SLOT:
+                idx = i
+                break
+        return explain(self.plan.slots, self.inputs, idx, self.tariff, self.params,
+                       self.unit_names, now, self.language)
 
     def arbitrage_threshold(self) -> float | None:
         """Net feed-in price from which grid charging at the current buy price pays off."""

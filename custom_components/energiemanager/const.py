@@ -1,6 +1,7 @@
 """Constants for the Energiemanager integration."""
 
 DOMAIN = "energiemanager"
+EVENT_PLAN_REASON = f"{DOMAIN}_plan_reason"
 
 # Input entities (config keys)
 CONF_Z1_POWER = "z1_power"

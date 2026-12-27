@@ -84,6 +84,7 @@ class SlotPlan:
     e_end: float
     grid: float
     cost: float
+    value_per_kwh: float = 0.0  # marginal value of stored energy after the slot (EUR/kWh)
 
 
 @dataclass
@@ -316,7 +317,11 @@ def optimize(
                 mode = policy_modes[t]
                 cost, en, p, z1 = m.step(s, mode, e)
                 sw = sw_cost if mode_inv[mode] != inv else 0.0
-            out.append(SlotPlan(s.start, mode, round(p, 1), e, en, round(z1, 1), cost))
+            vn = values[t + 1][mode_inv[mode]]
+            h = max(step, 0.5)
+            lo, hi = max(en - h, m.e_min), min(en + h, m.e_max)
+            shadow = (_interp(vn, lo, m.e_min, step) - _interp(vn, hi, m.e_min, step)) / (hi - lo) if hi > lo else 0.0
+            out.append(SlotPlan(s.start, mode, round(p, 1), e, en, round(z1, 1), cost, round(shadow, 4)))
             total += cost + sw
             e, inv = en, mode_inv[mode]
         return out, total, term(e)
