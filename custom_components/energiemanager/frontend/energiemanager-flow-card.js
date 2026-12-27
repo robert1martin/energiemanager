@@ -8,7 +8,7 @@
 (() => {
 "use strict";
 
-const CARD_VERSION = "0.7.0";
+const CARD_VERSION = "0.8.0";
 const P = "sensor.energiemanager_";
 
 const DEFAULT_ENTITIES = {
@@ -72,53 +72,70 @@ const ICONS = {
 };
 
 // --- geometry (SVG viewBox units) -------------------------------------------
+// PV AC sits above the bus (enters it from above at the right end), PV DC
+// below the bus and joins the battery line above the battery: the MPPT is
+// measured before the battery shunt, so DC PV can feed the inverter directly.
 const W = 520;
-const H = 340;
-const R = 40; // node radius
-const YM = 170; // middle row (bus)
-const YT = 50; // top row
-const YB = 290; // bottom row
-const X = { grid: 44, z2: 178, z3: 312, j: 392, pv_ac: 476 };
-X.secondary = (X.grid + X.z2) / 2;
-X.wp = (X.z2 + X.z3) / 2;
+const H = 382;
+const R = 46; // node radius
+const YT = 68; // top row (consumers)
+const YM = 190; // bus
+const YB = 318; // battery
+const YPA = 122; // PV AC (between top row and bus)
+const YPD = 246; // PV DC / DC junction (between bus and battery)
+const D = 126; // spacing of the bus nodes (PV column needs >= 2R + gap to the battery column)
+const X = { grid: 52 };
+X.z2 = X.grid + D;
+X.z3 = X.grid + 2 * D;
+X.secondary = X.grid + D / 2;
+X.wp = X.grid + 1.5 * D;
+X.j = X.grid + 2.5 * D; // main unit / multis / battery column
 X.main = X.j;
 X.battery = X.j;
-X.pv_dc = X.pv_ac;
-const BR = 14; // radius of the bend where a branch leaves the bus (short + steep)
+X.pv = W - R - 6; // PV column
+X.pv_ac = X.pv;
+X.pv_dc = X.pv;
+const BR = 14; // radius of the bends (short + steep)
 
 const NODES = {
   grid: { x: X.grid, y: YM, label: "above" },
   z2: { x: X.z2, y: YM, label: "below" },
   z3: { x: X.z3, y: YM, label: "below" },
-  pv_ac: { x: X.pv_ac, y: YM, label: "above" },
   secondary: { x: X.secondary, y: YT, label: "above" },
   wp: { x: X.wp, y: YT, label: "above" },
   main: { x: X.main, y: YT, label: "above" },
+  pv_ac: { x: X.pv, y: YPA, label: "above" },
+  pv_dc: { x: X.pv, y: YPD, label: "below" },
   battery: { x: X.battery, y: YB, label: "below" },
-  pv_dc: { x: X.pv_dc, y: YB, label: "below" },
 };
 
 // --- flow paths ---------------------------------------------------------
-// Every flow is drawn as ONE continuous path from its source to its sink, so
-// the dots run through without interruption. Paths pass behind the meter
-// nodes (Z2/Z3), which hides the dot while it "passes the meter".
+// Every flow is ONE continuous path from its source to its sink, so the dots
+// run through without interruption. Paths pass behind the meter nodes.
 const GX = X.grid + R; // grid connection point on the bus
-const PVX = X.pv_ac - R; // PV AC connection point on the bus
 const BATY = YB - R; // top of battery node
 const TOPY = YT + R; // bottom of consumer nodes
+const PVY = YPA + R; // bottom of PV AC node
+const DCX = X.pv - R; // left edge of PV DC node
 
 // corner from the bus (coming from side `dir`: -1 left, +1 right) into vertical
-// direction `vy` (-1 up, +1 down) at x - short, steep bend, then straight
+// direction `vy` (-1 up, +1 down) at x
 const corner = (x, dir, vy) => `L ${x + dir * BR} ${YM} Q ${x} ${YM} ${x} ${YM + vy * BR}`;
 const upTo = (x) => `L ${x} ${TOPY}`;
 const downTo = (x) => `L ${x} ${BATY}`;
-// from the left (grid) to a consumer branch at x
-const fromGridUp = (x) => `M ${GX} ${YM} ${corner(x, -1, -1)} ${upTo(x)}`;
-// from the right (PV AC) to a consumer branch at x (x < PV)
-const fromPvUp = (x) => `M ${PVX} ${YM} ${corner(x, 1, -1)} ${upTo(x)}`;
-// from the battery up, bending onto the bus towards the left
+// PV AC: down from the node, bend onto the bus towards the left
+const pvToBus = `M ${X.pv} ${PVY} L ${X.pv} ${YM - BR} Q ${X.pv} ${YM} ${X.pv - BR} ${YM}`;
+// battery: up from the node, bend onto the bus towards the left
 const batToBusLeft = `M ${X.j} ${BATY} L ${X.j} ${YM + BR} Q ${X.j} ${YM} ${X.j - BR} ${YM}`;
+// DC PV: left from the node to the battery line
+const dcToJ = `M ${DCX} ${YPD} L ${X.j + BR} ${YPD}`;
+const dcUp = `${dcToJ} Q ${X.j} ${YPD} ${X.j} ${YPD - BR}`;
+const dcToBusLeft = `${dcUp} L ${X.j} ${YM + BR} Q ${X.j} ${YM} ${X.j - BR} ${YM}`;
+
+const fromGridUp = (x) => `M ${GX} ${YM} ${corner(x, -1, -1)} ${upTo(x)}`;
+const fromPvUp = (x) => `${pvToBus} ${corner(x, 1, -1)} ${upTo(x)}`;
 const fromBatUp = (x) => `${batToBusLeft} ${corner(x, 1, -1)} ${upTo(x)}`;
+const fromDcUp = (x) => `${dcToBusLeft} ${corner(x, 1, -1)} ${upTo(x)}`;
 
 //  id, path, color key (grid | own)
 const FLOWS = [
@@ -129,30 +146,36 @@ const FLOWS = [
   { id: "g_bat", d: `M ${GX} ${YM} ${corner(X.j, -1, 1)} ${downTo(X.j)}`, color: "grid" },
   // PV AC supplied
   { id: "pv_main", d: fromPvUp(X.main), color: "own" },
-  { id: "pv_bat", d: `M ${PVX} ${YM} ${corner(X.j, 1, 1)} ${downTo(X.j)}`, color: "own" },
+  { id: "pv_bat", d: `${pvToBus} ${corner(X.j, 1, 1)} ${downTo(X.j)}`, color: "own" },
   { id: "pv_wp", d: fromPvUp(X.wp), color: "own" },
   { id: "pv_secondary", d: fromPvUp(X.secondary), color: "own" },
-  { id: "pv_grid", d: `M ${PVX} ${YM} L ${GX} ${YM}`, color: "own" },
+  { id: "pv_grid", d: `${pvToBus} L ${GX} ${YM}`, color: "own" },
+  // DC PV supplied (into the battery or directly through the multis)
+  { id: "dc_bat", d: `${dcToJ} Q ${X.j} ${YPD} ${X.j} ${YPD + BR} ${downTo(X.j)}`, color: "own" },
+  { id: "dc_main", d: `${dcUp} ${upTo(X.j)}`, color: "own" },
+  { id: "dc_wp", d: fromDcUp(X.wp), color: "own" },
+  { id: "dc_secondary", d: fromDcUp(X.secondary), color: "own" },
+  { id: "dc_grid", d: `${dcToBusLeft} L ${GX} ${YM}`, color: "own" },
   // battery supplied
-  { id: "bat_main", d: `M ${X.j} ${BATY} L ${X.j} ${TOPY}`, color: "own" },
+  { id: "bat_main", d: `M ${X.j} ${BATY} ${upTo(X.j)}`, color: "own" },
   { id: "bat_wp", d: fromBatUp(X.wp), color: "own" },
   { id: "bat_secondary", d: fromBatUp(X.secondary), color: "own" },
   { id: "bat_grid", d: `${batToBusLeft} L ${GX} ${YM}`, color: "own" },
-  // DC PV into the battery node
-  { id: "dc_bat", d: `M ${X.pv_dc - R} ${YB} L ${X.battery + R} ${YB}`, color: "own" },
 ];
 
 // Base network = union of all flow routes, split into non-overlapping parts
 const BASE_ROUTES = [
-  `M ${GX} ${YM} L ${PVX} ${YM}`, // whole bus
+  `M ${GX} ${YM} L ${X.pv - BR} ${YM}`, // whole bus
+  `M ${X.pv - BR} ${YM} Q ${X.pv} ${YM} ${X.pv} ${YM - BR} L ${X.pv} ${PVY}`, // PV AC drop
   ...[X.secondary, X.wp, X.main].flatMap((x) => [
     `M ${x - BR} ${YM} Q ${x} ${YM} ${x} ${YM - BR} ${upTo(x)}`,
     `M ${x + BR} ${YM} Q ${x} ${YM} ${x} ${YM - BR}`,
   ]),
   `M ${X.j - BR} ${YM} Q ${X.j} ${YM} ${X.j} ${YM + BR} ${downTo(X.j)}`,
   `M ${X.j + BR} ${YM} Q ${X.j} ${YM} ${X.j} ${YM + BR}`,
-  `M ${X.j} ${BATY} L ${X.j} ${TOPY}`,
-  `M ${X.pv_dc - R} ${YB} L ${X.battery + R} ${YB}`,
+  `M ${X.j} ${BATY} ${upTo(X.j)}`,
+  `${dcToJ} Q ${X.j} ${YPD} ${X.j} ${YPD - BR}`,
+  `M ${X.j + BR} ${YPD} Q ${X.j} ${YPD} ${X.j} ${YPD + BR}`,
 ];
 
 const DOT_SPACING = 150; // reference length for the animation speed (viewBox units)
@@ -211,8 +234,10 @@ class EnergiemanagerFlowCard extends HTMLElement {
     if (w === null || w === undefined) return "–";
     const lang = (this._hass.locale && this._hass.locale.language) || this._hass.language || "de";
     const a = Math.abs(w);
-    if (a >= 10000) {
-      return new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }).format(a / 1000) + " kW";
+    if (a >= 999.5) {
+      return (
+        new Intl.NumberFormat(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(a / 1000) + " kW"
+      );
     }
     return new Intl.NumberFormat(lang, { maximumFractionDigits: 0 }).format(a) + " W";
   }
@@ -276,17 +301,17 @@ class EnergiemanagerFlowCard extends HTMLElement {
           color: var(--primary-text-color);
           background: var(--card-background-color, var(--ha-card-background, #fff));
           cursor: pointer;
-          font-size: 2.75cqw;
+          font-size: 3.1cqw;
           line-height: 1.15;
           gap: 0.2cqw;
         }
         .node ha-icon {
-          --mdc-icon-size: 6.2cqw;
-          display: block; width: 6.2cqw; height: 6.2cqw; flex: none;
+          --mdc-icon-size: 7cqw;
+          display: block; width: 7cqw; height: 7cqw; flex: none;
           color: var(--primary-text-color);
         }
         .node .val { white-space: nowrap; }
-        .node .sub { font-size: 2.3cqw; color: var(--secondary-text-color); white-space: nowrap; }
+        .node .sub { font-size: 2.6cqw; color: var(--secondary-text-color); white-space: nowrap; }
         .label {
           position: absolute; transform: translate(-50%, 0);
           font-size: 2.6cqw; color: var(--secondary-text-color); white-space: nowrap;
@@ -394,8 +419,8 @@ class EnergiemanagerFlowCard extends HTMLElement {
     }
     const info = document.createElement("div");
     info.className = "info";
-    info.style.left = (X.pv_ac * 100) / W + "%";
-    info.style.top = (((YM + YB) / 2) * 100) / H + "%";
+    info.style.left = (X.pv * 100) / W + "%";
+    info.style.top = ((YPD + R + 34) * 100) / H + "%";
     wrap.appendChild(info);
     this._pvInfo = info;
 
@@ -479,37 +504,39 @@ class EnergiemanagerFlowCard extends HTMLElement {
    * Decompose the cascade into source -> sink flows (W).
    * Grid shares of secondary/WP/main and grid->battery come from the integration
    * (identical to the billing attribution).
-   * Own power: PV AC first supplies main, then charges the battery; battery
-   * discharge covers the rest of main. Whatever remains flows left over Z3
-   * and supplies WP, then secondary, then is exported - PV before battery.
+   * Victron DC side: the MPPT is measured before the battery shunt. AC output
+   * of the multis is fed by DC PV first, then by the battery; remaining DC PV
+   * charges the battery.
+   * AC side own power: PV AC, then DC PV (via multis), then battery supply
+   * main first; the rest flows left over Z3 to WP, secondary, grid.
    */
   _decompose(v) {
     const pos = (x) => Math.max(x || 0, 0);
     const pv = pos(v.pv_ac);
     const multi = v.multi_ac || 0;
-    const batOut = pos(-multi);
-    const batIn = pos(multi);
-    const mainOwn = pos(v.main_own);
-    const gBat = Math.min(pos(v.grid_to_battery), batIn);
+    const acOut = pos(-multi); // multis feed the AC bus
+    const acIn = pos(multi); // multis draw from the AC bus (charging)
+    const pvdc = pos(v.pv_dc);
+    const dcAc = Math.min(pvdc, acOut);
+    const gBat = Math.min(pos(v.grid_to_battery), acIn);
 
     const f = {
       g_secondary: pos(v.secondary_grid),
       g_wp: pos(v.wp_grid),
       g_main: pos(v.main_grid),
       g_bat: gBat,
-      dc_bat: pos(v.pv_dc),
+      dc_bat: pvdc - dcAc,
     };
-    f.pv_main = Math.min(pv, mainOwn);
-    f.bat_main = Math.min(batOut, mainOwn - f.pv_main);
-    f.pv_bat = Math.min(pv - f.pv_main, batIn - gBat);
-    const left = { pv: pv - f.pv_main - f.pv_bat, bat: batOut - f.bat_main };
+    f.pv_bat = Math.min(Math.max(pv - pos(v.main_own), 0), acIn - gBat);
+    const left = { pv: pv - f.pv_bat, dc: dcAc, bat: acOut - dcAc };
     for (const [sink, need0] of [
+      ["main", pos(v.main_own)],
       ["wp", pos(v.wp_own)],
       ["secondary", pos(v.secondary_own)],
       ["grid", pos(v.grid_export)],
     ]) {
       let need = need0;
-      for (const src of ["pv", "bat"]) {
+      for (const src of ["pv", "dc", "bat"]) {
         const take = Math.min(need, left[src]);
         f[`${src}_${sink}`] = take;
         left[src] -= take;
@@ -559,12 +586,11 @@ class EnergiemanagerFlowCard extends HTMLElement {
     for (const f of FLOWS) this._setFlow(f.id, flows[f.id]);
     const vals = { pv_ac: v("pv_ac"), pv_dc: v("pv_dc") };
 
-    const arrow = (p) => (p === null || Math.abs(p) < this._config.min_flow ? "" : p > 0 ? "→ " : "← ");
     const dirColor = (p) => (p === null || Math.abs(p) < this._config.min_flow ? "" : p > 0 ? c.grid : c.own);
 
-    this._setNode("grid", arrow(z1) + this._fmtPower(z1), { color: dirColor(z1) });
-    this._setNode("z2", arrow(z2) + this._fmtPower(z2), { color: dirColor(z2), ring: dirColor(z2) || c.grid });
-    this._setNode("z3", arrow(z3) + this._fmtPower(z3), { color: dirColor(z3), ring: dirColor(z3) || c.own });
+    this._setNode("grid", this._fmtPower(z1), { color: dirColor(z1) });
+    this._setNode("z2", this._fmtPower(z2), { color: dirColor(z2), ring: dirColor(z2) || c.grid });
+    this._setNode("z3", this._fmtPower(z3), { color: dirColor(z3), ring: dirColor(z3) || c.own });
 
     this._setNode("secondary", this._fmtPower(secondary));
     this._setNode("wp", this._fmtPower(wp));
@@ -587,7 +613,6 @@ class EnergiemanagerFlowCard extends HTMLElement {
     let batText = this._fmtPower(bat);
     let batColor = "";
     if (bat !== null && Math.abs(bat) >= this._config.min_flow) {
-      batText = (bat > 0 ? "↓ " : "↑ ") + batText;
       batColor = bat > 0 ? ((g2b || 0) > bat / 2 ? c.grid : c.own) : c.battery_node;
     }
     let icon = "mdi:battery";

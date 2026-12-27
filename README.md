@@ -38,8 +38,10 @@ entities:             # einzelne Sensoren überschreiben
 
 Batterie: Klick auf die obere Hälfte öffnet den SOC, Klick auf die untere Hälfte die Leistung.
 
-Farben: **blau** = Netzstrom, **orange** = Eigenstrom (PV/Akku). Die Pfeile an Netz, Z2 und Z3 zeigen die Flussrichtung
-(→ Richtung Haus/Bezug, ← Richtung Netz). Ein Klick auf einen Kreis öffnet die Detailansicht des Sensors.
+Farben: **blau** = Netzstrom, **orange** = Eigenstrom (PV/Akku). An Netz, Z2 und Z3 zeigt die Farbe die Richtung
+(blau = Bezug Richtung Haus, orange = Rückfluss Richtung Netz). Leistungen ab 1000 W in kW.
+PV AC speist von oben in die Leitung ein; PV DC (MPPT, vor dem Shunt gemessen) mündet oberhalb des Akkus und kann
+direkt über die Multis ins Haus fließen. Ein Klick auf einen Kreis öffnet die Detailansicht des Sensors.
 
 ## Prognosen (Stufe 4)
 Sensoren `sensor.energiemanager_fc_*` zeigen den Wert der aktuellen Viertelstunde. Im Attribut `forecast` steht die
