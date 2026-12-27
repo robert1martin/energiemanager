@@ -8,7 +8,7 @@
 (() => {
 "use strict";
 
-const CARD_VERSION = "0.8.0";
+const CARD_VERSION = "0.8.1";
 const P = "sensor.energiemanager_";
 
 const DEFAULT_ENTITIES = {
@@ -98,7 +98,7 @@ X.pv_dc = X.pv;
 const BR = 14; // radius of the bends (short + steep)
 
 const NODES = {
-  grid: { x: X.grid, y: YM, label: "above" },
+  grid: { x: X.grid, y: YM, label: "below" },
   z2: { x: X.z2, y: YM, label: "below" },
   z3: { x: X.z3, y: YM, label: "below" },
   secondary: { x: X.secondary, y: YT, label: "above" },
@@ -110,73 +110,64 @@ const NODES = {
 };
 
 // --- flow paths ---------------------------------------------------------
-// Every flow is ONE continuous path from its source to its sink, so the dots
-// run through without interruption. Paths pass behind the meter nodes.
-const GX = X.grid + R; // grid connection point on the bus
+// Like power-flow-card-plus, grid and own power run on separate lanes with a
+// small gap: grid lane above the bus centre / left of a branch, own lane
+// (PV AC, PV DC, battery) below the bus centre / right of a branch.
+// Opposite lanes only cross where the two flows exclude each other
+// physically (one direction per meter), so active lines never cross.
+// Every flow is ONE continuous path from its source to its sink.
+const LANE = 4; // half gap between the lanes
+const YG = YM - LANE; // grid lane on the bus
+const YO = YM + LANE; // own lane on the bus
+const GX = X.grid + R - 1; // grid connection point
 const BATY = YB - R; // top of battery node
 const TOPY = YT + R; // bottom of consumer nodes
 const PVY = YPA + R; // bottom of PV AC node
 const DCX = X.pv - R; // left edge of PV DC node
+const JO = X.j + LANE; // own lane in the main/battery column
+const JG = X.j - LANE; // grid lane in the main/battery column
 
-// corner from the bus (coming from side `dir`: -1 left, +1 right) into vertical
-// direction `vy` (-1 up, +1 down) at x
-const corner = (x, dir, vy) => `L ${x + dir * BR} ${YM} Q ${x} ${YM} ${x} ${YM + vy * BR}`;
-const upTo = (x) => `L ${x} ${TOPY}`;
-const downTo = (x) => `L ${x} ${BATY}`;
-// PV AC: down from the node, bend onto the bus towards the left
-const pvToBus = `M ${X.pv} ${PVY} L ${X.pv} ${YM - BR} Q ${X.pv} ${YM} ${X.pv - BR} ${YM}`;
-// battery: up from the node, bend onto the bus towards the left
-const batToBusLeft = `M ${X.j} ${BATY} L ${X.j} ${YM + BR} Q ${X.j} ${YM} ${X.j - BR} ${YM}`;
-// DC PV: left from the node to the battery line
-const dcToJ = `M ${DCX} ${YPD} L ${X.j + BR} ${YPD}`;
-const dcUp = `${dcToJ} Q ${X.j} ${YPD} ${X.j} ${YPD - BR}`;
-const dcToBusLeft = `${dcUp} L ${X.j} ${YM + BR} Q ${X.j} ${YM} ${X.j - BR} ${YM}`;
-
-const fromGridUp = (x) => `M ${GX} ${YM} ${corner(x, -1, -1)} ${upTo(x)}`;
-const fromPvUp = (x) => `${pvToBus} ${corner(x, 1, -1)} ${upTo(x)}`;
-const fromBatUp = (x) => `${batToBusLeft} ${corner(x, 1, -1)} ${upTo(x)}`;
-const fromDcUp = (x) => `${dcToBusLeft} ${corner(x, 1, -1)} ${upTo(x)}`;
+// grid lane: from the grid to the right, then up (consumer) or down (battery)
+const gridTo = (x, vy, yEnd) =>
+  `M ${GX} ${YG} L ${x - LANE - BR} ${YG} Q ${x - LANE} ${YG} ${x - LANE} ${YG + vy * BR} L ${x - LANE} ${yEnd}`;
+// own lane: arriving from the right, turning up into the consumer at x
+const ownUp = (x) => `L ${x + LANE + BR} ${YO} Q ${x + LANE} ${YO} ${x + LANE} ${YO - BR} L ${x + LANE} ${TOPY}`;
+// sources on the own lane
+const pvStart = `M ${X.pv} ${PVY} L ${X.pv} ${YO - BR} Q ${X.pv} ${YO} ${X.pv - BR} ${YO}`;
+const batStart = `M ${JO} ${BATY} L ${JO} ${YO + BR} Q ${JO} ${YO} ${JO - BR} ${YO}`;
+const dcToJ = `M ${DCX} ${YPD} L ${JO + BR} ${YPD}`;
+const dcUp = `${dcToJ} Q ${JO} ${YPD} ${JO} ${YPD - BR}`;
+const dcStart = `${dcUp} L ${JO} ${YO + BR} Q ${JO} ${YO} ${JO - BR} ${YO}`;
 
 //  id, path, color key (grid | own)
 const FLOWS = [
   // grid supplied
-  { id: "g_secondary", d: fromGridUp(X.secondary), color: "grid" },
-  { id: "g_wp", d: fromGridUp(X.wp), color: "grid" },
-  { id: "g_main", d: fromGridUp(X.main), color: "grid" },
-  { id: "g_bat", d: `M ${GX} ${YM} ${corner(X.j, -1, 1)} ${downTo(X.j)}`, color: "grid" },
+  { id: "g_secondary", d: gridTo(X.secondary, -1, TOPY), color: "grid" },
+  { id: "g_wp", d: gridTo(X.wp, -1, TOPY), color: "grid" },
+  { id: "g_main", d: gridTo(X.j, -1, TOPY), color: "grid" },
+  { id: "g_bat", d: gridTo(X.j, 1, BATY), color: "grid" },
   // PV AC supplied
-  { id: "pv_main", d: fromPvUp(X.main), color: "own" },
-  { id: "pv_bat", d: `${pvToBus} ${corner(X.j, 1, 1)} ${downTo(X.j)}`, color: "own" },
-  { id: "pv_wp", d: fromPvUp(X.wp), color: "own" },
-  { id: "pv_secondary", d: fromPvUp(X.secondary), color: "own" },
-  { id: "pv_grid", d: `${pvToBus} L ${GX} ${YM}`, color: "own" },
-  // DC PV supplied (into the battery or directly through the multis)
-  { id: "dc_bat", d: `${dcToJ} Q ${X.j} ${YPD} ${X.j} ${YPD + BR} ${downTo(X.j)}`, color: "own" },
-  { id: "dc_main", d: `${dcUp} ${upTo(X.j)}`, color: "own" },
-  { id: "dc_wp", d: fromDcUp(X.wp), color: "own" },
-  { id: "dc_secondary", d: fromDcUp(X.secondary), color: "own" },
-  { id: "dc_grid", d: `${dcToBusLeft} L ${GX} ${YM}`, color: "own" },
+  { id: "pv_main", d: `${pvStart} ${ownUp(X.j)}`, color: "own" },
+  { id: "pv_bat", d: `${pvStart} L ${JO + BR} ${YO} Q ${JO} ${YO} ${JO} ${YO + BR} L ${JO} ${BATY}`, color: "own" },
+  { id: "pv_wp", d: `${pvStart} ${ownUp(X.wp)}`, color: "own" },
+  { id: "pv_secondary", d: `${pvStart} ${ownUp(X.secondary)}`, color: "own" },
+  { id: "pv_grid", d: `${pvStart} L ${GX} ${YO}`, color: "own" },
+  // DC PV (measured before the battery shunt): into the battery or via the multis
+  { id: "dc_bat", d: `${dcToJ} Q ${JO} ${YPD} ${JO} ${YPD + BR} L ${JO} ${BATY}`, color: "own" },
+  { id: "dc_main", d: `${dcUp} L ${JO} ${TOPY}`, color: "own" },
+  { id: "dc_wp", d: `${dcStart} ${ownUp(X.wp)}`, color: "own" },
+  { id: "dc_secondary", d: `${dcStart} ${ownUp(X.secondary)}`, color: "own" },
+  { id: "dc_grid", d: `${dcStart} L ${GX} ${YO}`, color: "own" },
   // battery supplied
-  { id: "bat_main", d: `M ${X.j} ${BATY} ${upTo(X.j)}`, color: "own" },
-  { id: "bat_wp", d: fromBatUp(X.wp), color: "own" },
-  { id: "bat_secondary", d: fromBatUp(X.secondary), color: "own" },
-  { id: "bat_grid", d: `${batToBusLeft} L ${GX} ${YM}`, color: "own" },
+  { id: "bat_main", d: `M ${JO} ${BATY} L ${JO} ${TOPY}`, color: "own" },
+  { id: "bat_wp", d: `${batStart} ${ownUp(X.wp)}`, color: "own" },
+  { id: "bat_secondary", d: `${batStart} ${ownUp(X.secondary)}`, color: "own" },
+  { id: "bat_grid", d: `${batStart} L ${GX} ${YO}`, color: "own" },
 ];
 
-// Base network = union of all flow routes, split into non-overlapping parts
-const BASE_ROUTES = [
-  `M ${GX} ${YM} L ${X.pv - BR} ${YM}`, // whole bus
-  `M ${X.pv - BR} ${YM} Q ${X.pv} ${YM} ${X.pv} ${YM - BR} L ${X.pv} ${PVY}`, // PV AC drop
-  ...[X.secondary, X.wp, X.main].flatMap((x) => [
-    `M ${x - BR} ${YM} Q ${x} ${YM} ${x} ${YM - BR} ${upTo(x)}`,
-    `M ${x + BR} ${YM} Q ${x} ${YM} ${x} ${YM - BR}`,
-  ]),
-  `M ${X.j - BR} ${YM} Q ${X.j} ${YM} ${X.j} ${YM + BR} ${downTo(X.j)}`,
-  `M ${X.j + BR} ${YM} Q ${X.j} ${YM} ${X.j} ${YM + BR}`,
-  `M ${X.j} ${BATY} ${upTo(X.j)}`,
-  `${dcToJ} Q ${X.j} ${YPD} ${X.j} ${YPD - BR}`,
-  `M ${X.j + BR} ${YPD} Q ${X.j} ${YPD} ${X.j} ${YPD + BR}`,
-];
+// Base network: every route once. The base group is opaque inside and faded
+// as a whole, so overlapping routes do not add up to a darker grey.
+const BASE_ROUTES = FLOWS.map((f) => f.d);
 
 const DOT_SPACING = 150; // reference length for the animation speed (viewBox units)
 
@@ -420,7 +411,7 @@ class EnergiemanagerFlowCard extends HTMLElement {
     const info = document.createElement("div");
     info.className = "info";
     info.style.left = (X.pv * 100) / W + "%";
-    info.style.top = ((YPD + R + 34) * 100) / H + "%";
+    info.style.top = ((YPD + R + 56) * 100) / H + "%";
     wrap.appendChild(info);
     this._pvInfo = info;
 
